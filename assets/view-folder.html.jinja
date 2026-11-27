@@ -1,0 +1,7 @@
+{% if widget_data.entries %}
+<ul>
+{% for entry in widget_data.entries %}
+  <li><a href="{{ entry.url }}">{{ entry.title }}{% if entry.kind == "folder" %}/{% endif %}</a></li>
+{% endfor %}
+</ul>
+{% endif %}
