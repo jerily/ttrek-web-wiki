@@ -128,3 +128,34 @@ Assign the permission through ttrek-web-user's groups configuration and synchron
 through the host's initialization or maintenance task. The package uses the same
 authorizer for visible controls and server access checks, including submission
 of an editor form opened before permission was revoked.
+
+## Embed a wiki item
+
+`wiki/view_item` takes the canonical path within the mounted wiki. Both
+`guides/start-here` and `/guides/start-here` identify the same page. The
+widget reads the active page in this mount's domain and renders its Markdown
+with the mount's configured renderer. Headings in the Markdown are preserved.
+Folders, missing pages and inactive pages produce an empty fragment.
+
+```tcl
+set plan [widget collect {wiki/view_item {path guides/start-here} intro}]
+return [render guide.jinja {} -widgets $plan]
+```
+
+The widget emits just the rendered content. Place it directly in the template
+or supply any surrounding markup there.
+
+```jinja
+{% include "widgets.jinja" %}
+<aside>{{ widget("intro") }}</aside>
+```
+
+## List a wiki folder
+
+Use `widget collect {wiki/view_folder {path guides} contents}` and place
+`{{ widget("contents") }}` in a page that includes `widgets.jinja`.
+Selecting `wiki/view_folder` without properties lists the root folder.
+The widget lists every active immediate child, with folders first and titles
+in alphabetical order within each group. Folder labels end in a slash.
+Links use the wiki's mount prefix. A missing, inactive or empty folder, or a
+path pointing to a page, produces no links.

@@ -22,6 +22,67 @@ proc cleanup_wiki {} {
     ::tpersist::db_disconnect $::db
     removeDirectory $::sourceDir
 }
+
+proc widget_body {mount path} {
+    set query [::ttrek::web::wiki::view_item_query $mount [dict create path $path] {} {}]
+    set rows [dict get [::tpersist::db_execute [dict get $mount -store -connection] $query] rows]
+    set data [::ttrek::web::wiki::view_item_fields $mount $rows]
+    set partial [dict get [::ttrek::web::wiki::page_templates $mount] view-item.html.jinja]
+    ::jinja2::render $partial [::tjson::typed_to_json [list M [dict create widget_data [list M $data]]]]
+}
+
+test widget-view-item {embed precisely this mount's current Markdown, including its headings} -setup setup_wiki -body {
+    set mount [::ttrek::web::wiki::mount $router -store $store -prefix /handbook]
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    ::ttrek::web::wiki::sync $other $sourceDir
+    set md "## Packing\n\nBring **tea** & cups.\n"
+    ::ttrek::web::wiki::save $store /guides/start-here Packing $md 1
+    set expected [::ttrek::web::wiki::render_markdown $mount $md]
+    set relative [widget_body $mount guides/start-here]
+    set rooted [widget_body $mount /guides/start-here]
+    set custom [dict replace $mount -render-markdown [list apply {{markdown} {
+        return "<figure>[::cmark_gfm::render_gfm_html $markdown]</figure>"
+    }}]]
+    set rendered [widget_body $custom guides/start-here]
+    file delete [file join $sourceDir Guides Start.md]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    list [expr {$relative eq $expected && $rooted eq $expected}] [expr {$rendered eq "<figure>$expected</figure>"}] \
+        [widget_body $mount guides/start-here] [widget_body $mount /guides] [widget_body $mount /missing]
+} -cleanup cleanup_wiki -result {1 1 {} {} {}}
+
+test widget-path {the item must be a canonical wiki path} -setup setup_wiki -body {
+    set mount [::ttrek::web::wiki::mount $router -store $store]
+    foreach path {{} ../welcome //welcome https://example.org/wiki /guides%2Fstart-here} {
+        if {![catch {widget_body $mount $path} message options]} {error "accepted invalid wiki path"}
+        if {[dict get $options -errorcode] ne {WEB WIKI 400}} {error $message}
+    }
+} -cleanup cleanup_wiki -result {}
+
+test widget-folder {links are scoped to the active folder and domain and use the wiki mount} -setup setup_wiki -body {
+    file mkdir [file join $sourceDir Guides Travel]
+    write_source Guides/Travel/Packing.md {# Packing}
+    write_source Guides/Archive.md {# Archived}
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    ::ttrek::web::wiki::sync $other $sourceDir
+    ::ttrek::web::wiki::add $other /guides Foreign text
+    file delete [file join $sourceDir Guides Archive.md]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    ::ttrek::web::wiki::add $store /guides {Arts & crafts} text
+    set mount [::ttrek::web::wiki::mount $router -store $store -prefix /handbook]
+    set data [::ttrek::web::wiki::view_folder $mount {path guides} {} {}]
+    set json [::tjson::typed_to_json [list M [dict create widget_data [list M $data]]]]
+    set partial [dict get [::ttrek::web::wiki::page_templates $mount] view-folder.html.jinja]
+    set html [::jinja2::render $partial $json]
+    set empty {}
+    foreach path {/missing /guides/start-here} {
+        set fields [::ttrek::web::wiki::view_folder $mount [dict create path $path] {} {}]
+        lappend empty [dict get $fields entries]
+    }
+    list [regexp -all {<a href=} $html] \
+        [string match {*href="/handbook/guides/travel">Travel/*href="/handbook/guides/arts-crafts">Arts &amp; crafts*href="/handbook/guides/start-here">Start Here*} $html] \
+        $empty
+} -cleanup cleanup_wiki -result {3 1 {{L {}} {L {}}}}
 proc allow_editor {request context action path} {
     expr {[dict exists $context user] && [dict get $context user] eq "editor"}
 }

@@ -29,6 +29,27 @@ proc ::ttrek::web::wiki::rows_field {rows} {
     return [list L $values]
 }
 
+proc ::ttrek::web::wiki::view_item_fields {config rows} {
+    set html {}
+    if {[llength $rows]} {
+        set html [render_markdown $config [dict get [lindex $rows 0] markdown]]
+    }
+    text_fields [dict create markdown_html $html]
+}
+
+proc ::ttrek::web::wiki::folder_entries {config path} {
+    set rows {}
+    foreach entry [children [dict get $config -store] $path {child.path, child.title, child.item_type}] {
+        lappend rows [dict create url [url $config [dict get $entry path]] \
+            title [dict get $entry title] kind [dict get $entry item_type] date {}]
+    }
+    rows_field $rows
+}
+
+proc ::ttrek::web::wiki::view_folder {config properties request context} {
+    dict create entries [folder_entries $config [widget_path [dict get $properties path]]]
+}
+
 # Host configuration is local to a mount; package defaults remain unchanged.
 proc ::ttrek::web::wiki::page_templates {config {extraTemplates {}}} {
     variable templates

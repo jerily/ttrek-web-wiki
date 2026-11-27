@@ -29,6 +29,17 @@ proc ::ttrek::web::wiki::path_filter {statement path} {
     db_where $statement [db_eq [db_col path] [db_value $path]]
 }
 
+proc ::ttrek::web::wiki::widget_path {path} {
+    if {$path ne {} && ![string match {/*} $path]} {set path /$path}
+    canonical_path $path
+}
+
+proc ::ttrek::web::wiki::view_item_query {config properties request context} {
+    set query [path_filter [db_select web_wiki_items -columns markdown] [widget_path [dict get $properties path]]]
+    set query [db_where $query -expr {active = TRUE AND item_type = 'page'}]
+    db_limit [scope [dict get $config -store] $query] 1
+}
+
 proc ::ttrek::web::wiki::canonical_path {path} {
     if {$path eq "/"} {return /}
     if {![regexp {^(/[a-z0-9]+(-[a-z0-9]+)*)+$} $path] || [string length $path] > 1024} {
@@ -46,13 +57,16 @@ proc ::ttrek::web::wiki::load {store path {includeInactive 0}} {
     return [lindex $rows 0]
 }
 
-proc ::ttrek::web::wiki::children {store path} {
+proc ::ttrek::web::wiki::children {store path {projection {child.*}}} {
     canonical_path $path
-    set query [db_where [db_select web_wiki_items] [db_and \
-        [db_eq [db_col parent_path] [db_value $path]] \
-        [db_eq [db_col active] [db_value 1]] \
-        [db_ne [db_col path] [db_value $path]]]]
-    dict get [execute $store [db_order_by $query -expr {item_type ASC, title ASC, path ASC}]] rows
+    set query [db_select [db_table web_wiki_items -as child] -expr $projection]
+    set query [db_join $query [db_table web_wiki_items -as folder] \
+        -expr {child.domain = folder.domain AND child.parent_path = folder.path}]
+    set query [db_where $query [db_eq [db_col domain -table folder] [db_value [dict get $store -domain]]]]
+    set query [db_where $query [db_eq [db_col path -table folder] [db_value $path]]]
+    set query [db_where $query -expr {folder.active = TRUE AND folder.item_type = 'folder' AND child.active = TRUE AND child.path <> folder.path}]
+    set query [db_order_by $query -expr {child.item_type ASC, child.title ASC, child.path ASC}]
+    dict get [db_execute [dict get $store -connection] $query] rows
 }
 
 proc ::ttrek::web::wiki::history {store path} {

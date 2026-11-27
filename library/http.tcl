@@ -89,15 +89,8 @@ proc ::ttrek::web::wiki::view {config request context path} {
     set item [load $store $path]
     set title [dict get $item title]
     if {[dict get $item item_type] eq "folder"} {
-        set entries [children $store $path]
-        set rows {}
-        foreach entry $entries {
-            lappend rows [dict create url [url $config [dict get $entry path]] \
-                title [dict get $entry title] kind [dict get $entry item_type] \
-                date {}]
-        }
         set fields [text_fields [dict create title $title create_url [authorized_create_url $config $request $context $path]]]
-        dict set fields entries [rows_field $rows]
+        dict set fields entries [folder_entries $config $path]
         set html [render_page $config index.html.jinja $fields]
     } else {
         set revisions {}
