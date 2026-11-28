@@ -14,8 +14,10 @@
     {% for file in attachments %}<li><a href="{{ file.url }}">{% if file.image == '1' %}<img src="{{ file.url }}" alt="{{ file.name }}" loading="lazy">{% else %}{{ file.name }}{% endif %}</a></li>{% endfor %}
   </ul>{% endif %}
 </article>
+{% if revisions %}
 <details>
   <summary>Revision history</summary>
   <ol>{% for revision in revisions %}<li>Revision {{ revision.number }} · {{ revision.created_at }}</li>{% endfor %}</ol>
 </details>
+{% endif %}
 {% endblock %}

@@ -2,9 +2,9 @@
 proc ::ttrek::web::wiki::mount {router args} {
     init_templates
     set config [::ttrek::web::core::options [dict create -store {} -prefix /wiki -authorize {} -csrf {} -navigation {} -context {} -render-markdown {} -files {} -config {}] {*}$args]
-    set settings [::ttrek::web::core::options {master_template {} templates {} allow_create false} {*}[dict get $config -config]]
-    if {![string is boolean -strict [dict get $settings allow_create]]} {
-        error "allow_create must be a boolean"
+    set settings [::ttrek::web::core::options {master_template {} templates {} allow_create false show_revisions true} {*}[dict get $config -config]]
+    foreach name {allow_create show_revisions} {
+        if {![string is boolean -strict [dict get $settings $name]]} {error "$name must be a boolean"}
     }
     dict set config -config $settings
     set available [page_templates $config]

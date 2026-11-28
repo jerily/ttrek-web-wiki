@@ -30,7 +30,9 @@ routes. Destroy the router to release registrations; there is no unmount API.
 | `-authorize` | Command prefix required with `-csrf` to enable editing |
 | `-csrf` | Command prefix required with `-authorize` |
 | `-navigation` | List of `{label /local-path}` links |
-| `-config` | Dict with optional `master_template`, `templates`, and boolean `allow_create` (default `false`) |
+| `-config` | Dict with optional `master_template`, `templates`, and boolean `allow_create` (default `false`), and boolean `show_revisions` (default `true`) |
+
+Set `-config {show_revisions false}` to hide revision history on this mount’s page views. Edits still record revisions and check the expected revision when saving.
 
 `create` accepts `-connection`, optional `-domain` and optional `-title`.
 `master_template` overrides `page.html.jinja` for this mount's index, item and editor.

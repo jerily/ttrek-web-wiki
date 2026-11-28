@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ttrek-web-wiki VERSION 1.1.0 LANGUAGES NONE)
+project(ttrek-web-wiki VERSION 1.2.0 LANGUAGES NONE)
 set(PACKAGE_DIR "lib/ttrek-web-wiki${PROJECT_VERSION}")
 install(FILES pkgIndex.tcl app.json readme.md LICENSE DESTINATION "${PACKAGE_DIR}")
 install(DIRECTORY library sql schemas assets frontend DESTINATION "${PACKAGE_DIR}")
