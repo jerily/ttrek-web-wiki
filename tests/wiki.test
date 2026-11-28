@@ -99,6 +99,22 @@ proc post_edit {{body {title=Welcome&markdown=%23+Updated&revision=1&csrf=test-t
         headers {Content-Type application/x-www-form-urlencoded} body $body] {user editor}
 }
 
+test revisions-display {history visibility is local to the mount and saved revisions remain available} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome Welcome {Updated text} 1
+    ::ttrek::web::wiki::mount $router -store $store
+    ::ttrek::web::wiki::mount $router -store $store -prefix /portfolio -config {show_revisions false}
+    set result {}
+    foreach prefix {/wiki /portfolio} {
+        set html [dict get [$router dispatch [dict create method GET path $prefix/welcome]] body]
+        lappend result [string match {*Updated text*} $html] [string match {*Revision history*} $html] [string match {*Revision 1 ·*} $html]
+    }
+    lappend result [llength [::ttrek::web::wiki::history $store /welcome]]
+} -cleanup cleanup_wiki -result {1 1 1 1 0 0 2}
+
+test revisions-invalid {reject invalid history visibility at mount time} -setup setup_wiki -body {
+    ::ttrek::web::wiki::mount $router -store $store -config {show_revisions maybe}
+} -cleanup cleanup_wiki -returnCodes error -result {show_revisions must be a boolean}
+
 test import-1 {directory creates folders, pages and GFM HTML} -setup setup_wiki -body {
     ::ttrek::web::wiki::mount $router -store $store
     set result [$router dispatch {method GET path /wiki/guides/start-here}]

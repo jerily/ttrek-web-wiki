@@ -107,9 +107,11 @@ proc ::ttrek::web::wiki::view {config request context path} {
         set html [render_page $config index.html.jinja $fields]
     } else {
         set revisions {}
-        foreach revision [history $store $path] {
-            lappend revisions [dict create number [dict get $revision revision] \
-                created_at [dict get $revision created_at]]
+        if {[dict get $config -config show_revisions]} {
+            foreach revision [history $store $path] {
+                lappend revisions [dict create number [dict get $revision revision] \
+                    created_at [dict get $revision created_at]]
+            }
         }
         set editUrl {}
         if {[authorized $config $request $context edit $path]} {
