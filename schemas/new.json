@@ -22,8 +22,8 @@
             },
             "attachment": {
               "type": "string",
-              "pattern": "^(file_[0-9A-Za-z]{27})?$",
-              "maxLength": 32
+              "pattern": "^(file_[0-9A-Za-z]{27}(,file_[0-9A-Za-z]{27}){0,15})?$",
+              "maxLength": 527
             }
           }
         }
