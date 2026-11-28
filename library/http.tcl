@@ -178,7 +178,7 @@ proc ::ttrek::web::wiki::new {config request context parent} {
     set fields [text_fields [dict create title {New page} item_title {} \
         markdown {} csrf $token cancel [url $config $parent]]]
     if {[dict get $config -files] ne {}} {
-        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both name attachment} $request $context]
+        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both visibility public multiple true name attachment} $request $context]
         dict set fields attachment_picker [list S $picker]
     }
     dict set fields editing {BOOL 1}
@@ -205,7 +205,7 @@ proc ::ttrek::web::wiki::edit {config request context path} {
                 set files [dict get $config -files]
                 if {$files eq {}} {fail 400 "Attachments are unavailable"}
                 set id [dict get $fields remove_attachment]
-                if {[dict exists $fields attachment] && [dict get $fields attachment] eq $id} {
+                if {[dict exists $fields attachment] && $id in [split [dict get $fields attachment] ,]} {
                     fail 400 "Choose different files to attach and remove"
                 }
                 ::ttrek::web::files::detach [dict get $files -store] $id $path
@@ -224,7 +224,7 @@ proc ::ttrek::web::wiki::edit {config request context path} {
         markdown [dict get $item markdown] csrf $token revision [dict get $item revision] \
         cancel [url $config $path]]]
     if {[dict get $config -files] ne {}} {
-        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both name attachment} $request $context]
+        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both visibility public multiple true name attachment} $request $context]
         dict set fields attachments [attachment_rows [dict get $config -files] $path]
         dict set fields attachment_picker [list S $picker]
     }
@@ -285,7 +285,9 @@ proc ::ttrek::web::wiki::attach_selection {config fields request context path} {
     if {![dict exists $fields attachment] || [dict get $fields attachment] eq {}} {return}
     set files [dict get $config -files]
     if {$files eq {}} {fail 400 "Attachments are unavailable"}
-    ::ttrek::web::files::attach_selected $files $request $context [dict get $fields attachment] $path
+    foreach id [split [dict get $fields attachment] ,] {
+        ::ttrek::web::files::attach_selected $files $request $context $id $path
+    }
 }
 
 # Allow a file read when its attachment points to an active published page.
