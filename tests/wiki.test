@@ -499,4 +499,103 @@ test host-context-1 {host properties can hide controls but cannot override autho
     set result
 } -cleanup cleanup_wiki -result {0 0 1 0 0 1 1 1 1 0 0 1 0 0 403}
 
+# Submit a URL-encoded form to this test's editor mount.
+proc wiki_attachment_post {path body} {
+    $::router dispatch [dict create method POST path /desk$path \
+        headers {content-type application/x-www-form-urlencoded} body $body] {user editor}
+}
+
+test attachment-form-1 {an empty selection or legacy form succeeds and a malformed selection changes no revision} -setup setup_wiki -body {
+    ::ttrek::web::wiki::mount $router -store $store -prefix /desk -authorize allow_editor -csrf csrf_editor -config {allow_create true}
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    set edit {title=Guide&markdown=Updated&revision=1&csrf=test-token}
+    list [dict get [wiki_attachment_post /_new "$new&attachment="] statusCode] \
+        [dict get [wiki_attachment_post /_edit/guide "$edit&attachment=wrong"] statusCode] \
+        [dict get [wiki_attachment_post /_edit/guide "$edit&attachment=&attachment="] statusCode] \
+        [dict get [::ttrek::web::wiki::load $store /guide] revision] \
+        [dict get [wiki_attachment_post /_edit/guide $edit] statusCode]
+} -cleanup cleanup_wiki -result {303 400 400 1 303}
+
+# Content-only installations can run this suite without the optional file service.
+testConstraint attachmentLibrary [expr {[llength [package versions ttrek-web-files]] > 0}]
+
+# Keep PDF bytes in memory while exercising the real file metadata and routes.
+proc wiki_test_objects {operation bucket key args} {
+    switch -- $operation {
+        put {dict set ::attachment_objects $key [lindex $args 0]}
+        get {return [dict get $::attachment_objects $key]}
+        delete {dict unset ::attachment_objects $key}
+    }
+}
+
+# Mount the file library and content editor on one SQLite connection with a fixture editor.
+proc setup_wiki_attachments {} {
+    setup_wiki
+    package require ttrek-web-files
+    ::ttrek::web::files::initdb $::db
+    set ::attachment_objects {}
+    set ::files [::ttrek::web::files::create -connection $::db -scope notes -bucket test -storage wiki_test_objects]
+    set fileMount [::ttrek::web::files::mount $::router -store $::files -prefix /desk/files \
+        -user {-store {} -session-cookie {}} -read-authorize [list ::ttrek::web::wiki::published_file $::store $::files]]
+    ::ttrek::web::wiki::mount $::router -store $::store -prefix /desk -authorize allow_editor -csrf csrf_editor \
+        -files $fileMount -config {allow_create true}
+    rename ::ttrek::web::files::current_owner ::ttrek::web::files::saved_current_owner
+    interp alias {} ::ttrek::web::files::current_owner {} apply {{mount request context} {
+        expr {$context eq {} ? "" : "editor"}
+    }}
+}
+
+# Restore real account lookup and close this test's router and database.
+proc cleanup_wiki_attachments {} {
+    rename ::ttrek::web::files::current_owner {}
+    rename ::ttrek::web::files::saved_current_owner ::ttrek::web::files::current_owner
+    cleanup_wiki
+}
+
+test attachment-route-1 {owned files publish through this library and foreign files roll back the content transaction} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set mine [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf {%PDF-1.7}] id]
+    set foreign [dict get [::ttrek::web::files::accept $files other private.pdf application/pdf {%PDF-1.7}] id]
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    set edit {title=Guide&markdown=Updated&revision=1&csrf=test-token}
+    set rejected [wiki_attachment_post /_new "$new&attachment=$foreign"]
+    set missing [catch {::ttrek::web::wiki::load $store /guide} message options]
+    set created [wiki_attachment_post /_new "$new&attachment=$mine"]
+    set rejectedEdit [wiki_attachment_post /_edit/guide "$edit&attachment=$foreign"]
+    set page [::ttrek::web::wiki::load $store /guide]
+    set rendered [dict get [$router dispatch {method GET path /desk/guide}] body]
+    list [dict get $rejected statusCode] $missing [dict get $options -errorcode] \
+        [dict get $created headers location] [dict get $rejectedEdit statusCode] \
+        [dict get $page revision] [dict get $page markdown] \
+        [::ttrek::web::files::targets $files $mine] [::ttrek::web::files::targets $files $foreign] \
+        [string match "*href=\"/desk/files/read/$mine\"*guide.pdf*" $rendered]
+} -cleanup cleanup_wiki_attachments -result {404 1 {WEB WIKI 404} /desk/guide 404 1 Original /guide {} 1}
+
+test attachment-detach {only a valid save on the attached page removes its public link and keeps the owner's bytes} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set bytes "%PDF-1.7\nOriginal"
+    set id [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf $bytes] id]
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    wiki_attachment_post /_new "$new&attachment=$id"
+    set edit "title=Guide&markdown=Original&revision=1&csrf=test-token&remove_attachment=$id"
+    set read [dict create method GET path /desk/files/read/$id]
+    set editor [dict create method GET path /desk/_edit/guide]
+    set before [dict get [$router dispatch $editor {user editor}] body]
+    set denied [$router dispatch [dict replace $editor method POST \
+        headers {content-type application/x-www-form-urlencoded} body $edit]]
+    set wrongPage [wiki_attachment_post /_edit/welcome $edit]
+    set invalidCsrf [wiki_attachment_post /_edit/guide [string map {test-token wrong-token} $edit]]
+    set stale [wiki_attachment_post /_edit/guide [string map {revision=1 revision=2} $edit]]
+    set malformed [wiki_attachment_post /_edit/guide [string map [list $id invalid] $edit]]
+    set publicBefore [$router dispatch $read]
+    set saved [wiki_attachment_post /_edit/guide $edit]
+    set after [dict get [$router dispatch $editor {user editor}] body]
+    set owner [$router dispatch $read {user editor}]
+    list [string match "*name=\"remove_attachment\"*value=\"$id\"*" $before] \
+        [dict get $denied statusCode] [dict get $wrongPage statusCode] [dict get $invalidCsrf statusCode] [dict get $stale statusCode] \
+        [dict get $malformed statusCode] [dict get $publicBefore statusCode] [dict get $saved statusCode] \
+        [string match {*name="remove_attachment"*} $after] [dict get [$router dispatch $read] statusCode] \
+        [dict get $owner statusCode] [expr {[binary decode base64 [dict get $owner body]] eq $bytes}]
+} -cleanup cleanup_wiki_attachments -result {1 403 303 403 409 400 200 303 0 404 200 1}
+
 cleanupTests
