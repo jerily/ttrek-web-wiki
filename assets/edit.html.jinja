@@ -8,6 +8,15 @@
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
   <textarea id="markdown" name="markdown" rows="20" data-markdown-editor>{{ markdown }}</textarea>
+  {% if attachment_picker %}{{ attachment_picker|safe }}{% endif %}
+  {% if attachments %}
+  <label>Remove an attachment
+    <select name="remove_attachment">
+      <option value="">Keep all attachments</option>
+      {% for file in attachments %}<option value="{{ file.id }}">{{ file.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
   <div class="actions"><button type="submit">{% if creating %}Publish page{% else %}Publish revision{% endif %}</button><a href="{{ cancel }}">Cancel</a></div>
 </form>
 {% endblock %}

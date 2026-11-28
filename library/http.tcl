@@ -49,7 +49,10 @@ proc ::ttrek::web::wiki::header {request name} {
     return {}
 }
 
-proc ::ttrek::web::wiki::form {request {required {title markdown revision csrf}}} {
+# Decode editor form fields strictly, then validate them against the action's OpenAPI schema.
+proc ::ttrek::web::wiki::form {request operation} {
+    variable root
+    variable editorValidators
     if {[string tolower [string trim [lindex [split [header $request content-type] {;}] 0]]] ne \
         "application/x-www-form-urlencoded"} {fail 415 "expected URL-encoded form data"}
     if {![dict exists $request body]} {fail 400 "missing form body"}
@@ -67,9 +70,18 @@ proc ::ttrek::web::wiki::form {request {required {title markdown revision csrf}}
         if {[dict exists $fields $key]} {fail 400 "duplicate form field"}
         dict set fields $key $value
     }
-    foreach field $required {
-        if {![dict exists $fields $field]} {fail 400 "missing form field: $field"}
+    if {![info exists editorValidators($operation)]} {
+        set schema [read_file [file join $root schemas $operation.json]]
+        set editorValidators($operation) [::topenapi::compile $schema]
     }
+    dict set request httpMethod [dict get $request method]
+    try {
+        set normalized [::topenapi::from_twebserver $request [dict create fields $fields]]
+    } trap {TOPENAPI REQUEST} {} {
+        fail 400 "Invalid form request"
+    }
+    set result [$editorValidators($operation) validate $normalized]
+    if {![dict get $result valid]} {fail 400 "Missing or invalid editor form fields"}
     return $fields
 }
 
@@ -84,6 +96,7 @@ proc ::ttrek::web::wiki::asset {params} {
     return $result
 }
 
+# Render an active folder or page with its published attachments.
 proc ::ttrek::web::wiki::view {config request context path} {
     set store [dict get $config -store]
     set item [load $store $path]
@@ -110,6 +123,9 @@ proc ::ttrek::web::wiki::view {config request context path} {
             create_url [authorized_create_url $config $request $context [dict get $item parent_path]] \
             markdown_html $markdownHtml \
             date {}]]
+        if {[dict get $config -files] ne {}} {
+            dict set fields attachments [attachment_rows [dict get $config -files] $path]
+        }
         dict set fields revisions [rows_field $revisions]
         set html [render_page $config item.html.jinja $fields]
     }
@@ -132,16 +148,24 @@ proc ::ttrek::web::wiki::authorized_create_url {config request context parent} {
     return {}
 }
 
+# Authorize and publish a new item with its selected attachment.
 proc ::ttrek::web::wiki::new {config request context parent} {
     if {[create_url $config $parent] eq {}} {fail 404 "creation is disabled"}
     if {![authorized $config $request $context create $parent]} {fail 403 "creation is not authorized"}
     set csrf [dict get $config -csrf]
     set store [dict get $config -store]
     if {[dict get $request method] eq "POST"} {
-        set fields [form $request {title markdown csrf}]
+        set fields [form $request new]
         if {![{*}$csrf verify $request $context [dict get $fields csrf]]} {fail 403 "invalid CSRF token"}
         render_markdown $config [dict get $fields markdown]
-        set item [add $store $parent [dict get $fields title] [dict get $fields markdown]]
+        db_transaction [dict get $store -connection] {
+            set item [add $store $parent [dict get $fields title] [dict get $fields markdown]]
+            set path [dict get $item path]
+            if {[dict exists $config -reserved-path] && $path eq [dict get $config -reserved-path]} {
+                fail 409 "This path is reserved for the files library"
+            }
+            attach_selection $config $fields $request $context $path
+        }
         set result [response 303 {}]
         dict set result headers location [url $config [dict get $item path]]
         return $result
@@ -151,11 +175,16 @@ proc ::ttrek::web::wiki::new {config request context parent} {
     if {$token eq {}} {error "CSRF callback returned an empty token"}
     set fields [text_fields [dict create title {New page} item_title {} \
         markdown {} csrf $token cancel [url $config $parent]]]
+    if {[dict get $config -files] ne {}} {
+        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both name attachment} $request $context]
+        dict set fields attachment_picker [list S $picker]
+    }
     dict set fields editing {BOOL 1}
     dict set fields creating {BOOL 1}
     response 200 [render_page $config edit.html.jinja $fields]
 }
 
+# Edit a page and commit its attachment together with the revision.
 proc ::ttrek::web::wiki::edit {config request context path} {
     set authorize [dict get $config -authorize]
     set csrf [dict get $config -csrf]
@@ -164,10 +193,22 @@ proc ::ttrek::web::wiki::edit {config request context path} {
     if {![authorized $config $request $context $action $path]} {fail 403 "editing is not authorized"}
     set store [dict get $config -store]
     if {$action eq "save"} {
-        set fields [form $request]
+        set fields [form $request edit]
         if {![{*}$csrf verify $request $context [dict get $fields csrf]]} {fail 403 "invalid CSRF token"}
         render_markdown $config [dict get $fields markdown]
-        save $store $path [dict get $fields title] [dict get $fields markdown] [dict get $fields revision]
+        db_transaction [dict get $store -connection] {
+            save $store $path [dict get $fields title] [dict get $fields markdown] [dict get $fields revision]
+            attach_selection $config $fields $request $context $path
+            if {[dict exists $fields remove_attachment] && [dict get $fields remove_attachment] ne {}} {
+                set files [dict get $config -files]
+                if {$files eq {}} {fail 400 "Attachments are unavailable"}
+                set id [dict get $fields remove_attachment]
+                if {[dict exists $fields attachment] && [dict get $fields attachment] eq $id} {
+                    fail 400 "Choose different files to attach and remove"
+                }
+                ::ttrek::web::files::detach [dict get $files -store] $id $path
+            }
+        }
         set result [response 303 {}]
         dict set result headers location [url $config $path]
         return $result
@@ -180,10 +221,16 @@ proc ::ttrek::web::wiki::edit {config request context path} {
     set fields [text_fields [dict create title $title item_title [dict get $item title] \
         markdown [dict get $item markdown] csrf $token revision [dict get $item revision] \
         cancel [url $config $path]]]
+    if {[dict get $config -files] ne {}} {
+        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both name attachment} $request $context]
+        dict set fields attachments [attachment_rows [dict get $config -files] $path]
+        dict set fields attachment_picker [list S $picker]
+    }
     dict set fields editing {BOOL 1}
     response 200 [render_page $config edit.html.jinja $fields]
 }
 
+# Route content requests and translate expected validation and access errors.
 proc ::ttrek::web::wiki::dispatch {config action request context params} {
     try {
         # Evaluate trusted host properties once per request, keeping mounts isolated.
@@ -204,6 +251,8 @@ proc ::ttrek::web::wiki::dispatch {config action request context params} {
             new {return [new $config $request $context [request_path $params]]}
             edit {return [edit $config $request $context [request_path $params]]}
         }
+    } trap {WEB FILES} {message options} {
+        return [response [lindex [dict get $options -errorcode] 2] "$message\n" {text/plain; charset=utf-8}]
     } trap {WEB CONTENT} {message options} {
         return [response [lindex [dict get $options -errorcode] 2] "$message\n" {text/plain; charset=utf-8}]
     } trap {WEB WIKI} {message options} {
@@ -216,4 +265,33 @@ proc ::ttrek::web::wiki::render_markdown {config markdown} {
     set command [dict get $config -render-markdown]
     if {$command ne {}} {return [{*}$command $markdown]}
     return [::cmark_gfm::render_gfm_html $markdown]
+}
+
+# Prepare this page's attachment links and IDs for the reader and editor templates.
+proc ::ttrek::web::wiki::attachment_rows {files path} {
+    set links {}
+    foreach file [::ttrek::web::files::attachments [dict get $files -store] $path] {
+        set id [dict get $file id]
+        lappend links [dict create id $id name [dict get $file filename] \
+            url "[dict get $files -prefix]/read/$id" image [::ttrek::web::files::resizable [dict get $file mime]]]
+    }
+    return [rows_field $links]
+}
+
+# Attach the signed-in editor's selected file to this content path.
+proc ::ttrek::web::wiki::attach_selection {config fields request context path} {
+    if {![dict exists $fields attachment] || [dict get $fields attachment] eq {}} {return}
+    set files [dict get $config -files]
+    if {$files eq {}} {fail 400 "Attachments are unavailable"}
+    ::ttrek::web::files::attach_selected $files $request $context [dict get $fields attachment] $path
+}
+
+# Allow a file read when its attachment points to an active published page.
+proc ::ttrek::web::wiki::published_file {store files file request context} {
+    foreach path [::ttrek::web::files::targets $files [dict get $file id]] {
+        try {
+            if {[dict get [load $store $path] item_type] eq "page"} {return 1}
+        } trap {WEB WIKI 404} {} {continue}
+    }
+    return 0
 }

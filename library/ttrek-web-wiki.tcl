@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: MIT.
 
 # Load the wiki package and its storage dependencies.
-package require -exact ttrek-web-wiki::manifest 1.0.1
+package require -exact ttrek-web-wiki::manifest 1.1.0
 package require Tcl
 package require tpersist
 package require cmark_gfm
 package require tpathexp
 package require jinja2
 package require tjson
+package require topenapi 0.2
 
 namespace eval ::ttrek::web::wiki {
     variable root [file dirname [file dirname [info script]]]
@@ -20,4 +21,4 @@ source [file join $::ttrek::web::wiki::root library initdb.tcl]
 source [file join $::ttrek::web::wiki::root library templates.tcl]
 source [file join $::ttrek::web::wiki::root library http.tcl]
 source [file join $::ttrek::web::wiki::root library mount.tcl]
-package provide ttrek-web-wiki 1.0.1
+package provide ttrek-web-wiki 1.1.0

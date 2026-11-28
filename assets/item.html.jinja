@@ -10,6 +10,9 @@
 <article aria-label="{{ title }}">
   <h1>{{ title }}</h1>
   {{ markdown_html|safe }}
+  {% if attachments %}<ul aria-label="Attachments">
+    {% for file in attachments %}<li><a href="{{ file.url }}">{% if file.image == '1' %}<img src="{{ file.url }}" alt="{{ file.name }}" loading="lazy">{% else %}{{ file.name }}{% endif %}</a></li>{% endfor %}
+  </ul>{% endif %}
 </article>
 <details>
   <summary>Revision history</summary>

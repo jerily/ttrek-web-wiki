@@ -1,7 +1,7 @@
 # Register this mount's manifest routes on the supplied router.
 proc ::ttrek::web::wiki::mount {router args} {
     init_templates
-    set config [::ttrek::web::core::options [dict create -store {} -prefix /wiki -authorize {} -csrf {} -navigation {} -context {} -render-markdown {} -config {}] {*}$args]
+    set config [::ttrek::web::core::options [dict create -store {} -prefix /wiki -authorize {} -csrf {} -navigation {} -context {} -render-markdown {} -files {} -config {}] {*}$args]
     set settings [::ttrek::web::core::options {master_template {} templates {} allow_create false} {*}[dict get $config -config]]
     if {![string is boolean -strict [dict get $settings allow_create]]} {
         error "allow_create must be a boolean"
@@ -18,6 +18,20 @@ proc ::ttrek::web::wiki::mount {router args} {
     dict set config -prefix $prefix
     if {([dict get $config -authorize] eq {}) != ([dict get $config -csrf] eq {})} {
         error "editing requires both -authorize and -csrf command prefixes"
+    }
+    if {[dict get $config -files] ne {}} {
+        package require ttrek-web-files
+        set files [dict get $config -files]
+        if {[dict get $files -store -connection] ne [dict get $store -connection]} {
+            error "content and attachments must share the same database connection"
+        }
+        set filePath [dict get $files -prefix]
+        if {[string first "$prefix/" $filePath] == 0} {
+            set reserved [string range $filePath [string length $prefix] end]
+            set existing [execute $store [path_filter [db_select web_wiki_items -columns path] $reserved]]
+            if {[llength [dict get $existing rows]]} {error "files mount overlaps existing content at $reserved"}
+            dict set config -reserved-path $reserved
+        }
     }
     foreach link [dict get $config -navigation] {
         if {[llength $link] != 2 || ![regexp {^/[^\r\n]*$} [lindex $link 1]] ||

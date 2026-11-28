@@ -159,3 +159,12 @@ The widget lists every active immediate child, with folders first and titles
 in alphabetical order within each group. Folder labels end in a slash.
 Links use the wiki's mount prefix. A missing, inactive or empty folder, or a
 path pointing to a page, produces no links.
+
+## Files in the editor
+
+Pass a mounted `ttrek-web-files` service as `-files` to show its Jinja picker in the editor. Mount the file routes first, on the same database connection as the content store. Give each content instance its own files scope. Saving checks ownership and records the selected attachment in the revision transaction. To allow readers of published pages to open attachments, pass `-read-authorize [list ::ttrek::web::wiki::published_file $contentStore $fileStore]` when mounting files. The private file library still requires sign-in.
+
+The edit form can detach one existing file by sending its ID in
+`remove_attachment`. Saving removes that page's link in the same transaction as
+the revision. The owner keeps the original, and other published pages retain
+their own attachments.
