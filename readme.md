@@ -98,7 +98,7 @@ $router destroy
 
 ## Browser creation
 
-Enable browser creation with `-config {allow_create true}` on the mount, alongside
+Enable browser creation with `-config {wiki_allow_create true}` on the mount, alongside
 both editor callbacks. The flag defaults to `false` and must be a boolean. It does
 not enable editing by itself. The index and item pages show **New page** in edit
 mode; the form uses the existing local Markdown editor. Creation is authorized,
@@ -172,7 +172,7 @@ Tests exercise real `tpersist`, SQLite, `cmark_gfm` and `tpathexp`, including so
 Public content/folder routes, an allowlist of local assets, and optional editor forms. Source directories and database connections are trusted host configuration.
 
 ### Protections
-Editing is disabled unless both authorization and CSRF callbacks are supplied. Every editor GET and POST checks authorization. Creation requires `allow_create true`. Every write verifies CSRF; updates also verify the expected revision. SQL values are bound by `tpersist`; metadata is HTML-escaped; content is rendered with cmark's default safe HTML mode. Request paths reject traversal, invalid UTF-8 and encoded separators. Responses carry a restrictive CSP and `nosniff`.
+Editing is disabled unless both authorization and CSRF callbacks are supplied. Every editor GET and POST checks authorization. Creation requires `wiki_allow_create true`. Every write verifies CSRF; updates also verify the expected revision. SQL values are bound by `tpersist`; metadata is HTML-escaped; content is rendered with cmark's default safe HTML mode. Request paths reject traversal, invalid UTF-8 and encoded separators. Responses carry a restrictive CSP and `nosniff`.
 
 ### Pending
 Production identity/session management, TLS, rate limiting and transport body limits remain host responsibilities. This release has no upload API, revision restore UI, search, pagination, scheduled publishing or non-SQLite certification.

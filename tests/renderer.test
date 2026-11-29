@@ -13,7 +13,7 @@ proc ::rendertest::setup {} {
     ::ttrek::web::wiki::sync $store $directory
     variable router [::tpathexp::router]
     ::ttrek::web::wiki::mount $router -store $store -authorize ::rendertest::authorize -csrf ::rendertest::csrf \
-        -render-markdown ::rendertest::render -config {allow_create true}
+        -render-markdown ::rendertest::render -config {wiki_allow_create true}
 }
 proc ::rendertest::authorize {args} {return 1}
 proc ::rendertest::csrf {action args} {expr {$action eq "issue" ? "token" : 1}}

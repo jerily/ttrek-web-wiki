@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ title }}</title>
   <link rel="stylesheet" href="{{ assets }}/style.css">
+  {% if editing %}
   <link rel="stylesheet" href="{{ assets }}/editor.css">
-  {% if editing %}<script defer src="{{ assets }}/markdown-editor.bundle.js"></script>{% endif %}
+  <script defer src="{{ assets }}/markdown-editor.bundle.js"></script>
+  {% endif %}
 </head>
 <body>
   <header>

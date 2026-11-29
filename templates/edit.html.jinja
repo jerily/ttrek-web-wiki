@@ -8,8 +8,8 @@
   {% if creating %}<label>URL slug<input name="slug" placeholder="school" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="1023" required></label>{% endif %}
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
-  <textarea id="markdown" name="markdown" rows="20" data-markdown-editor>{{ markdown }}</textarea>
-  {% if attachment_picker %}
+  <textarea id="markdown" name="markdown" rows="20"{% if editing %} data-markdown-editor{% endif %}>{{ markdown }}</textarea>
+  {% if attachment_picker and editing and allow_images %}
   <dialog data-attachment-image-dialog aria-label="Attachment image">
     <label>Image attachment<select></select></label>
     <p data-image-empty>Select or upload an image under “Add files” first.</p>
@@ -20,9 +20,9 @@
       <button type="button" data-image-cancel>Cancel</button>
     </div>
   </dialog>
-  {{ attachment_picker|safe }}
   <p data-image-feedback tabindex="-1" role="alert" hidden>An image in the text is no longer selected as an attachment. Keep the attachment or remove the image from the text before publishing.</p>
   {% endif %}
+  {% if attachment_picker %}{{ attachment_picker|safe }}{% endif %}
   {% if attachments %}
   <label>Remove an attachment
     <select name="remove_attachment">
