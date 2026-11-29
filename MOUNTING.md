@@ -170,3 +170,7 @@ The edit form can detach one existing file by sending its ID in
 `remove_attachment`. Saving removes that page's link in the same transaction as
 the revision. The owner keeps the original, and other published pages retain
 their own attachments.
+
+## Generated app handlers
+
+Read the package’s command signatures, permissions, and examples in the [handler command reference](docs/ttrek-web-wiki.md).

@@ -2,6 +2,11 @@
   "format": "ttrek-web-app/1",
   "package": "ttrek-web-wiki",
   "summary": "Mount editable wiki content.",
+  "safeInterp": {
+    "command": "wiki",
+    "target": "::ttrek::web::wiki::safe_interp_wiki",
+    "binding": "instances"
+  },
   "mount": {
     "command": "::ttrek::web::wiki::mount",
     "prefix": {

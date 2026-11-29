@@ -36,7 +36,7 @@
 Install from the public ttrek registry:
 
 ```sh
-ttrek install -y ttrek-web-wiki@1.2.0
+ttrek install -y ttrek-web-wiki@1.2.1
 ```
 
 | Dependency | Tcl package |
