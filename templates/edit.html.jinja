@@ -5,6 +5,7 @@
 <form method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if not creating %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+  {% if creating %}<label>URL slug<input name="slug" placeholder="school" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="1023" required></label>{% endif %}
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
   <textarea id="markdown" name="markdown" rows="20" data-markdown-editor>{{ markdown }}</textarea>

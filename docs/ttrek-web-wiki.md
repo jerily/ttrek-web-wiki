@@ -12,7 +12,7 @@ Returns the active item’s `path`, `parent_path`, `item_type`, `title`, `markdo
 
 ## wiki create instance parent fields
 
-Creates a page under an existing folder and returns its local browser URL. Enable creation on the mount and supply `title`, `markdown`, and the submitted `csrf` token. The editor’s attachment fields are available when a files library is configured.
+Creates a page under an existing folder and returns its local browser URL. Enable creation on the mount and supply `title`, `markdown`, and the submitted `csrf` token. Supply a permanent child `slug` to choose the wiki path independently of the title. For example, `wiki create default / [dict create slug school title {Το σχολείο μας} markdown $text csrf $token]` publishes at the wiki content path `/school`. Omitting `slug` uses the initial title for compatibility. The editor’s attachment fields are available when a files library is configured.
 
 ## wiki edit instance path fields
 

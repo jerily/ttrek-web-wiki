@@ -90,11 +90,11 @@ $router destroy
 | `load store /path` | Active page/folder dictionary, or `WEB WIKI 404` |
 | `children store /folder` | Active immediate children, folders first |
 | `history store /path` | Revision dictionaries, newest first, including Markdown |
-| `add store /parent title markdown` | New page at a title-derived URL, with revision 1 |
+| `add store /parent title markdown ?slug?` | New page at the chosen child URL, with revision 1 |
 | `save store /path title markdown expectedRevision` | Updated page; stale revision raises `WEB WIKI 409` |
 | `mount router -store store ?options...?` | Mount configuration; see [MOUNTING.md](MOUNTING.md) |
 
-`add` and `save` are trusted application APIs. Browser authorization and CSRF checks happen in mounted HTTP handlers. Folders are maintained by imports. Browser creation uses an existing active folder; its title determines the slug.
+`add` and `save` are trusted application APIs. Browser authorization and CSRF checks happen in mounted HTTP handlers. Folders are maintained by imports. Browser creation uses an existing active folder; the editor supplies a permanent child slug such as `school`. Existing API callers can omit the slug to derive it from the initial title.
 
 ## Browser creation
 
@@ -115,7 +115,7 @@ existing import/update/deactivation behavior.
 
 The source root contains Markdown directly; choose a domain-specific subdirectory when importing a larger tree. Both `.md` and `.markdown` files are read recursively. Dotfiles are ignored. Symlinks under the source root are rejected. Empty folders become items too.
 
-The first ATX heading supplies the title, falling back to the filename stem. Folder names and titles become lowercase ASCII slugs: whitespace/dashes collapse, punctuation is removed, and an empty result becomes `wiki-item`. `Policies/Privacy.md` headed `# Privacy Policy` becomes `/policies/privacy-policy`, independent of the mount prefix. Duplicate canonical paths abort the entire import. Changing a source heading changes its URL; the prior URL is deactivated with its history intact.
+The first ATX heading supplies the title, falling back to the filename stem. Folder names and filename stems supply the lowercase ASCII URL segments. For example, `Policies/Privacy.md` publishes at `/policies/privacy` and keeps that URL when its heading changes. A previously imported file retains its stored wiki path and revision history. Duplicate canonical paths abort the entire import.
 
 Tables are `web_wiki_items` and `web_wiki_revisions`, keyed by domain, path and (for revisions) revision number. Wiki has no blog publication-date or collection column. No HTML is stored. Removing files marks rows inactive. Re-adding a URL reactivates it. An unchanged source baseline preserves browser edits; changed source Markdown adds a revision and becomes current. Browser title changes leave the URL fixed. Unchanged saves and imports do not add revisions. Markdown line endings are normalized to LF.
 

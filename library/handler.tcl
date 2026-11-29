@@ -57,7 +57,11 @@ proc ::ttrek::web::wiki::safe_interp_wiki_sample {prefix writable operation args
         get {return [dict create path [lindex $args 0] parent_path / item_type page title Sample markdown Sample revision 1 updated_at {}]}
         default {
             if {!$writable} {throw {TTREK DATA 403} "A writable member request is required."}
-            return "[string trimright $prefix /][lindex $args 0]"
+            set path [lindex $args 0]
+            if {$operation eq "create" && [dict exists [lindex $args 1] slug]} {
+                set path "[string trimright $path /]/[dict get [lindex $args 1] slug]"
+            }
+            return "[string trimright $prefix /]$path"
         }
     }
 }
