@@ -31,7 +31,18 @@
       }
     }
   },
-  "inputs": {},
+  "inputs": {
+    "settings.allow_create": {
+      "type": "boolean",
+      "default": false,
+      "summary": "Allow authorized editors to create wiki pages."
+    },
+    "settings.show_revisions": {
+      "type": "boolean",
+      "default": true,
+      "summary": "Show revision history on wiki page views."
+    }
+  },
   "router": {
     "engine": "tpathexp",
     "strict": true
