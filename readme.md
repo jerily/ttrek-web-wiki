@@ -36,7 +36,7 @@
 Install from the public ttrek registry:
 
 ```sh
-ttrek install -y ttrek-web-wiki@1.2.1
+ttrek install -y ttrek-web-wiki@1.3.0
 ```
 
 | Dependency | Tcl package |
@@ -133,7 +133,7 @@ The saved title supplies the visible page heading. Rendering omits a leading Mar
 
 The locally bundled Lexical editor supports paragraphs, headings, quotes, bold/italic text, lists, links, undo/redo and a Markdown source toggle. It enhances `textarea[data-markdown-editor]`; the plain textarea works without JavaScript. Opening and saving does not rewrite an unchanged document.
 
-GFM tables render through `cmark_gfm`. Tables, code, images, raw HTML and other constructs outside this rich editor's transformer set automatically stay in source mode, with an explanation shown in the form. This prevents lossy conversions; rich table editing is not implemented.
+Use **Insert table** to create a GFM pipe table. Click a cell to edit its contents or use **Table actions** to change rows, columns and alignment. On a wiki with a files library, **Insert attachment image** offers images already attached to the page and images selected under **Add files**. Click an inserted image to change its attachment or alt text, or to remove it from the text. Code blocks, raw HTML, images outside the attachment selection and unsupported table syntax open in Markdown source mode.
 
 To rebuild the shipped bundle after editing `frontend/markdown-editor.js`:
 
@@ -160,6 +160,7 @@ old browser revisions are not copied automatically.
 ## Verification
 
 ```sh
+npm test
 tclsh9.1 tests/all.tcl
 ctest --test-dir build --output-on-failure
 ```

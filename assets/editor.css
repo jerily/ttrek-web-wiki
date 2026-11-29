@@ -174,3 +174,34 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   line-height: 1.55;
 }
+
+.markdown-editor__surface {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.markdown-editor__table {
+  border-collapse: collapse;
+  margin-block: 0.75em;
+}
+
+.markdown-editor__table th,
+.markdown-editor__table td {
+  min-width: 3em;
+  padding: 0.35em 0.6em;
+  border: 1px solid hsl(var(--border, 215 20% 65%));
+}
+
+.markdown-editor__table .markdown-editor__paragraph {
+  margin: 0;
+}
+
+.markdown-editor__image {
+  min-width: 1.5em;
+  min-height: 1.5em;
+  object-fit: contain;
+  max-width: 100%;
+  max-height: 16em;
+  vertical-align: middle;
+  cursor: pointer;
+}
