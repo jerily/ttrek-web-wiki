@@ -57,7 +57,7 @@ proc ::ttrek::web::wiki::load {store path {includeInactive 0}} {
     return [lindex $rows 0]
 }
 
-proc ::ttrek::web::wiki::children {store path {projection {child.*}}} {
+proc ::ttrek::web::wiki::children {store path {projection {child.*}} {page {}}} {
     canonical_path $path
     set query [db_select [db_table web_wiki_items -as child] -expr $projection]
     set query [db_join $query [db_table web_wiki_items -as folder] \
@@ -66,6 +66,7 @@ proc ::ttrek::web::wiki::children {store path {projection {child.*}}} {
     set query [db_where $query [db_eq [db_col path -table folder] [db_value $path]]]
     set query [db_where $query -expr {folder.active = TRUE AND folder.item_type = 'folder' AND child.active = TRUE AND child.path <> folder.path}]
     set query [db_order_by $query -expr {child.item_type ASC, child.title ASC, child.path ASC}]
+    if {$page ne {}} {set query [db_offset [db_limit $query 20] [expr {($page-1)*20}]]}
     dict get [db_execute [dict get $store -connection] $query] rows
 }
 
