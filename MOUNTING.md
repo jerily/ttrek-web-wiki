@@ -71,7 +71,7 @@ bodies are supported. Duplicate/missing fields, invalid encodings and oversized
 content are rejected. Package errors use `{WEB WIKI <HTTP-status>}`; handlers
 convert these to responses while unexpected errors propagate to the host.
 
-Creation POST accepts URL-encoded `title`, `markdown`, and `csrf`. It has no revision field. Creation requires both editor callbacks and `allow_create true`; otherwise it returns 404. The title determines the URL. A duplicate URL returns 409. The new item and initial revision commit atomically.
+Creation POST accepts URL-encoded `title`, `markdown`, and `csrf`. It has no revision field. A creation POST with `allow_create false` returns 403. The creation form returns 404 when creation is disabled or editor callbacks are absent. Supply `slug` to select the permanent URL segment, or omit it to derive the segment from the initial title. A duplicate URL returns 409. The new item and initial revision commit atomically.
 
 ## Properties from the host on each request
 
