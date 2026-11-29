@@ -155,6 +155,9 @@ proc ::ttrek::web::wiki::authorized_create_url {config request context parent} {
 
 # Authorize and publish a new item with its selected attachment.
 proc ::ttrek::web::wiki::new {config request context parent} {
+    if {[dict get $request method] eq "POST" && ![dict get $config -config allow_create]} {
+        fail 403 "Wiki page creation is disabled on this mount (allow_create is false)."
+    }
     if {[create_url $config $parent] eq {}} {fail 404 "creation is disabled"}
     if {![authorized $config $request $context create $parent]} {fail 403 "creation is not authorized"}
     set csrf [dict get $config -csrf]

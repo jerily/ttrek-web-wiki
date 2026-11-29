@@ -435,7 +435,16 @@ test creation-1 {new items require the feature flag and editor callbacks} -setup
         lappend statuses [string match {*href="*/_new"*} [dict get [$router dispatch [dict create method GET path $prefix]] body]]
     }
     set statuses
-} -cleanup cleanup_wiki -result {404 404 0 404 404 0}
+} -cleanup cleanup_wiki -result {404 404 0 404 403 0}
+
+test creation-disabled {wiki create reports the mount setting to its caller} -setup setup_wiki -body {
+    package require ttrek-web-wiki::handler
+    set mount [mount_creation_wiki false]
+    set service [list ::ttrek::web::wiki::member_wiki $mount {method POST} {user editor} 1]
+    catch {::ttrek::web::wiki::safe_interp_wiki /custom editor [dict create default $service] \
+        create default / {title School markdown Text csrf test-token}} message options
+    list [dict get $options -errorcode] $message [::ttrek::web::wiki::history $store /school]
+} -cleanup cleanup_wiki -result {{TTREK DATA 403} {Wiki page creation is disabled on this mount (allow_create is false).} {}}
 
 test creation-2 {authorized forms publish revision one, redirect and reject duplicates} -setup setup_wiki -body {
     mount_creation_wiki
