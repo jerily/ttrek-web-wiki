@@ -7,7 +7,7 @@ proc ::ttrek::web::wiki::init_templates {} {
     variable templates
     if {[dict size $templates]} {return}
     set loaded {}
-    foreach filename [glob -directory [file join $root assets] *.html.jinja] {
+    foreach filename [glob -directory [file join $root templates] *.html.jinja] {
         dict set loaded [file tail $filename] [read_file $filename]
     }
     dict for {name text} $loaded {
@@ -29,12 +29,15 @@ proc ::ttrek::web::wiki::rows_field {rows} {
     return [list L $values]
 }
 
-proc ::ttrek::web::wiki::view_item_fields {config rows} {
-    set html {}
-    if {[llength $rows]} {
-        set html [render_markdown $config [dict get [lindex $rows 0] markdown]]
-    }
-    text_fields [dict create markdown_html $html]
+proc ::ttrek::web::wiki::view_item {config properties request context} {
+    set path [widget_path [dict get $properties path]]
+    set query [path_filter [db_select web_wiki_items -columns {title markdown}] $path]
+    set query [db_where $query -expr {active = TRUE AND item_type = 'page'}]
+    set rows [dict get [execute [dict get $config -store] [db_limit $query 1]] rows]
+    if {![llength $rows]} {return [text_fields {markdown_html {} edit_url {} title {}}]}
+    set item [lindex $rows 0]
+    text_fields [dict create markdown_html [render_markdown $config [dict get $item markdown]] \
+        edit_url [authorized_edit_url $config $request $context $path] title [dict get $item title]]
 }
 
 proc ::ttrek::web::wiki::folder_entries {config path} {

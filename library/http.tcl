@@ -113,15 +113,11 @@ proc ::ttrek::web::wiki::view {config request context path} {
                     created_at [dict get $revision created_at]]
             }
         }
-        set editUrl {}
-        if {[authorized $config $request $context edit $path]} {
-            set editUrl [dict get $config -prefix]/_edit$path
-        }
         set markdownHtml [render_markdown $config [dict get $item markdown]]
         # The template renders the saved title; omit the Markdown's leading title.
         regsub {^<h1>.*?</h1>\n} $markdownHtml {} markdownHtml
         set fields [text_fields [dict create title $title \
-            parent [url $config [dict get $item parent_path]] edit_url $editUrl \
+            parent [url $config [dict get $item parent_path]] edit_url [authorized_edit_url $config $request $context $path] \
             create_url [authorized_create_url $config $request $context [dict get $item parent_path]] \
             markdown_html $markdownHtml \
             date {}]]
@@ -144,6 +140,13 @@ proc ::ttrek::web::wiki::authorized {config request context action path} {
     set callback [dict get $config -authorize]
     expr {$callback ne {} && [{*}$callback $request $context $action $path]}
 }
+proc ::ttrek::web::wiki::authorized_edit_url {config request context path} {
+    if {[authorized $config $request $context edit $path]} {
+        return [dict get $config -prefix]/_edit$path
+    }
+    return {}
+}
+
 proc ::ttrek::web::wiki::authorized_create_url {config request context parent} {
     set url [create_url $config $parent]
     if {$url ne {} && [authorized $config $request $context create $parent]} {return $url}

@@ -27,8 +27,7 @@
       "view_item": {
         "template": "view-item.html.jinja",
         "properties": {"path": {"type": "string"}},
-        "query": ["::ttrek::web::wiki::view_item_query", {"bind": "config"}],
-        "format": ["::ttrek::web::wiki::view_item_fields", {"bind": "config"}]
+        "prepare": ["::ttrek::web::wiki::view_item", {"bind": "config"}]
       }
     }
   },
