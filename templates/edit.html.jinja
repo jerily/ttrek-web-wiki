@@ -9,12 +9,25 @@
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
   <textarea id="markdown" name="markdown" rows="20" data-markdown-editor>{{ markdown }}</textarea>
-  {% if attachment_picker %}{{ attachment_picker|safe }}{% endif %}
+  {% if attachment_picker %}
+  <dialog data-attachment-image-dialog aria-label="Attachment image">
+    <label>Image attachment<select></select></label>
+    <p data-image-empty>Select or upload an image under “Add files” first.</p>
+    <label>Alt text<input type="text"></label>
+    <div class="actions">
+      <button type="button" data-image-apply>Apply image</button>
+      <button type="button" data-image-remove>Remove image</button>
+      <button type="button" data-image-cancel>Cancel</button>
+    </div>
+  </dialog>
+  {{ attachment_picker|safe }}
+  <p data-image-feedback tabindex="-1" role="alert" hidden>An image in the text is no longer selected as an attachment. Keep the attachment or remove the image from the text before publishing.</p>
+  {% endif %}
   {% if attachments %}
   <label>Remove an attachment
     <select name="remove_attachment">
       <option value="">Keep all attachments</option>
-      {% for file in attachments %}<option value="{{ file.id }}">{{ file.name }}</option>{% endfor %}
+      {% for file in attachments %}<option value="{{ file.id }}"{% if file.image == '1' %} data-image-url="{{ file.url }}"{% endif %}>{{ file.name }}</option>{% endfor %}
     </select>
   </label>
   {% endif %}

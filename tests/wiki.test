@@ -626,6 +626,18 @@ test attachment-route-1 {owned files publish through this library and foreign fi
         [string match "*href=\"/desk/files/read/$mine\"*guide.pdf*" $rendered]
 } -cleanup cleanup_wiki_attachments -result {404 1 {WEB WIKI 404} /desk/guide 404 1 Original /guide {} 1}
 
+test attachment-image-editor {the edit form exposes embed URLs for attached images only} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set png [binary decode base64 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOaC+ZkAAAAASUVORK5CYII=]
+    set photo [dict get [::ttrek::web::files::accept $files editor {Cover & photo.png} image/png $png] id]
+    set pdf [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf {%PDF-1.7}] id]
+    wiki_attachment_post /_new "title=Guide&markdown=Original&csrf=test-token&attachment=$photo,$pdf"
+    set body [dict get [$router dispatch {method GET path /desk/_edit/guide} {user editor}] body]
+    list [string match {*data-attachment-image-dialog*} $body] \
+        [string match "*data-image-url=\"/desk/files/read/$photo\">Cover &amp; photo.png*" $body] \
+        [string match "*data-image-url=\"/desk/files/read/$pdf\"*" $body]
+} -cleanup cleanup_wiki_attachments -result {1 1 0}
+
 test attachment-detach {only a valid save on the attached page removes its public link and keeps the owner's bytes} \
         -constraints attachmentLibrary -setup setup_wiki_attachments -body {
     set bytes "%PDF-1.7\nOriginal"
