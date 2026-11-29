@@ -30,9 +30,9 @@ routes. Destroy the router to release registrations; there is no unmount API.
 | `-authorize` | Command prefix required with `-csrf` to enable editing |
 | `-csrf` | Command prefix required with `-authorize` |
 | `-navigation` | List of `{label /local-path}` links |
-| `-config` | Dict with optional `master_template`, `templates`, and boolean `allow_create` (default `false`), and boolean `show_revisions` (default `true`) |
+| `-config` | Dict with optional `master_template`, `templates`, and boolean `wiki_allow_create` (default `false`), and boolean `wiki_show_revisions` (default `true`) |
 
-Set `-config {show_revisions false}` to hide revision history on this mount’s page views. Edits still record revisions and check the expected revision when saving.
+Set `-config {wiki_show_revisions false}` to hide revision history on this mount’s page views. Edits still record revisions and check the expected revision when saving.
 
 `create` accepts `-connection`, optional `-domain` and optional `-title`.
 `master_template` overrides `page.html.jinja` for this mount's index, item and editor.
@@ -47,7 +47,7 @@ templates fail before route registration. Other mounts keep their own defaults.
 | `/` and the bare prefix | GET/HEAD | Wiki folder index |
 | `/<path>` | GET/HEAD | Render an active item |
 | `/_assets/<asset>` | GET/HEAD | Serve a package-owned allowlisted asset |
-| `/_new` or `/_new/<parent>` | GET/HEAD | Authorized creation form; requires `allow_create true` |
+| `/_new` or `/_new/<parent>` | GET/HEAD | Authorized creation form; requires `wiki_allow_create true` |
 | `/_new` or `/_new/<parent>` | POST | Authorized, CSRF-checked creation and 303 redirect |
 | `/_edit/<path>` | GET/HEAD | Authorized editor form |
 | `/_edit/<path>` | POST | Authorized, CSRF-checked revision save and 303 redirect |
@@ -71,7 +71,7 @@ bodies are supported. Duplicate/missing fields, invalid encodings and oversized
 content are rejected. Package errors use `{WEB WIKI <HTTP-status>}`; handlers
 convert these to responses while unexpected errors propagate to the host.
 
-Creation POST accepts URL-encoded `title`, `markdown`, and `csrf`. It has no revision field. A creation POST with `allow_create false` returns 403. The creation form returns 404 when creation is disabled or editor callbacks are absent. Supply `slug` to select the permanent URL segment, or omit it to derive the segment from the initial title. A duplicate URL returns 409. The new item and initial revision commit atomically.
+Creation POST accepts URL-encoded `title`, `markdown`, and `csrf`. It has no revision field. A creation POST with `wiki_allow_create false` returns 403. The creation form returns 404 when creation is disabled or editor callbacks are absent. Supply `slug` to select the permanent URL segment, or omit it to derive the segment from the initial title. A duplicate URL returns 409. The new item and initial revision commit atomically.
 
 ## Properties from the host on each request
 
@@ -95,12 +95,18 @@ proc site_properties {request context} {
 `show_edit_controls` defaults to `{BOOL 1}`. Set it to `{BOOL 0}` to hide the
 add/edit links in the built-in templates. Links are generated only when
 `-authorize` allows `edit` for the item or `create` for its parent. Creation also
-requires `allow_create true`. The callback is evaluated on page views as well as
+requires `wiki_allow_create true`. The callback is evaluated on page views as well as
 editor routes and should have no side effects. Visibility does not grant access:
 authorization and CSRF are checked again on every editor request. Only trusted
 host code may supply template properties; do not
 merge arbitrary request fields into them. Invalid callback results are host
 configuration errors and propagate to the host's error handler.
+
+## Editor configuration
+
+Set `wiki_include_editor=false` in `-config` to use a plain Markdown textarea on writing forms. The rich editor defaults to enabled. A configured picker works in either mode. Set `wiki_allow_images=false` to suppress inline Markdown images and display attached images as download links. The built-in renderer applies that image policy. A supplied Markdown callback still validates the submission.
+
+In hosted apps, `[settings]` accepts those same switches. `wiki_master_template` names a file under the project’s `templates/` directory. A native Tcl mount takes the master’s Jinja source in `master_template`. Keep the `body` block and load editor assets only when `editing` is true.
 
 ## Editor colors
 
@@ -125,7 +131,7 @@ content. Sign-in alone and `forum.moderate` do not supply this grant.
 ```tcl
 ::ttrek::web::wiki::mount $router -store $contentStore \
     -authorize [list ::ttrek::web::user::authorize_permission $accountMount wiki.edit] \
-    -csrf [list ::ttrek::web::user::csrf $accountMount] -config {allow_create true}
+    -csrf [list ::ttrek::web::user::csrf $accountMount] -config {wiki_allow_create true}
 ```
 
 Assign the permission through ttrek-web-user's groups configuration and synchronize it

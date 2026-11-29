@@ -14,7 +14,12 @@
       "default": "/wiki",
       "allowRoot": true
     },
-    "docs": "MOUNTING.md"
+    "docs": "MOUNTING.md",
+    "editor": {
+      "fileInputs": ["wiki_allow_images"],
+      "layoutInput": "wiki_master_template",
+      "templates": "::ttrek::web::wiki::page_templates"
+    }
   },
   "widgets": {
     "namespace": "wiki",
@@ -32,16 +37,11 @@
     }
   },
   "inputs": {
-    "settings.allow_create": {
-      "type": "boolean",
-      "default": false,
-      "summary": "Allow authorized editors to create wiki pages."
-    },
-    "settings.show_revisions": {
-      "type": "boolean",
-      "default": true,
-      "summary": "Show revision history on wiki page views."
-    }
+    "settings.wiki_allow_images": {"type": "boolean", "default": true, "summary": "Display inline Markdown and attachment images. For hosted uploads mount a files library directly under the wiki."},
+    "settings.wiki_include_editor": {"type": "boolean", "default": true, "summary": "Load the visual Markdown editor on writing forms. Disable for a plain Markdown textarea."},
+    "settings.wiki_master_template": {"type": "string", "default": "", "summary": "Name of the project master layout under templates/. Include a body block."},
+    "settings.wiki_allow_create": {"type": "boolean", "default": false, "summary": "Allow authorized editors to create content."},
+    "settings.wiki_show_revisions": {"type": "boolean", "default": true, "summary": "Show revision history on published content."}
   },
   "router": {
     "engine": "tpathexp",

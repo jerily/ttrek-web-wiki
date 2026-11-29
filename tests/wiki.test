@@ -109,7 +109,7 @@ proc post_edit {{body {title=Welcome&markdown=%23+Updated&revision=1&csrf=test-t
 test revisions-display {history visibility is local to the mount and saved revisions remain available} -setup setup_wiki -body {
     ::ttrek::web::wiki::save $store /welcome Welcome {Updated text} 1
     ::ttrek::web::wiki::mount $router -store $store
-    ::ttrek::web::wiki::mount $router -store $store -prefix /portfolio -config {show_revisions false}
+    ::ttrek::web::wiki::mount $router -store $store -prefix /portfolio -config {wiki_show_revisions false}
     set result {}
     foreach prefix {/wiki /portfolio} {
         set html [dict get [$router dispatch [dict create method GET path $prefix/welcome]] body]
@@ -119,8 +119,8 @@ test revisions-display {history visibility is local to the mount and saved revis
 } -cleanup cleanup_wiki -result {1 1 1 1 0 0 2}
 
 test revisions-invalid {reject invalid history visibility at mount time} -setup setup_wiki -body {
-    ::ttrek::web::wiki::mount $router -store $store -config {show_revisions maybe}
-} -cleanup cleanup_wiki -returnCodes error -result {show_revisions must be a boolean}
+    ::ttrek::web::wiki::mount $router -store $store -config {wiki_show_revisions maybe}
+} -cleanup cleanup_wiki -returnCodes error -result {wiki_show_revisions must be a boolean}
 
 test import-1 {directory creates folders, pages and GFM HTML} -setup setup_wiki -body {
     ::ttrek::web::wiki::mount $router -store $store
@@ -417,7 +417,7 @@ test standalone-1 {package loads independently and creates only its own tables} 
 
 proc mount_creation_wiki {{enabled true}} {
     ::ttrek::web::wiki::mount $::router -store $::store -prefix /custom \
-        -authorize ::allow_editor -csrf ::csrf_editor -config [dict create allow_create $enabled]
+        -authorize ::allow_editor -csrf ::csrf_editor -config [dict create wiki_allow_create $enabled]
 }
 proc post_creation_wiki {{body {title=New+Page&markdown=%23+New+Page%0D%0A%0D%0ABrowser&csrf=test-token}}} {
     $::router dispatch [dict create method POST path /custom/_new \
@@ -425,7 +425,7 @@ proc post_creation_wiki {{body {title=New+Page&markdown=%23+New+Page%0D%0A%0D%0A
 }
 
 test creation-1 {new items require the feature flag and editor callbacks} -setup setup_wiki -body {
-    ::ttrek::web::wiki::mount $router -store $store -prefix /readonly -config {allow_create true}
+    ::ttrek::web::wiki::mount $router -store $store -prefix /readonly -config {wiki_allow_create true}
     mount_creation_wiki false
     set statuses {}
     foreach prefix {/readonly /custom} {
@@ -444,7 +444,7 @@ test creation-disabled {wiki create reports the mount setting to its caller} -se
     catch {::ttrek::web::wiki::safe_interp_wiki /custom editor [dict create default $service] \
         create default / {title School markdown Text csrf test-token}} message options
     list [dict get $options -errorcode] $message [::ttrek::web::wiki::history $store /school]
-} -cleanup cleanup_wiki -result {{TTREK DATA 403} {Wiki page creation is disabled on this mount (allow_create is false).} {}}
+} -cleanup cleanup_wiki -result {{TTREK DATA 403} {Wiki page creation is disabled on this mount (wiki_allow_create is false).} {}}
 
 test creation-2 {authorized forms publish revision one, redirect and reject duplicates} -setup setup_wiki -body {
     mount_creation_wiki
@@ -537,9 +537,9 @@ proc host_properties {request context} {
 test host-context-1 {host properties can hide controls but cannot override authorization; mounts stay isolated} -setup setup_wiki -body {
     ::ttrek::web::wiki::mount $router -store $store -prefix /dynamic \
         -authorize allow_editor -csrf csrf_editor -context host_properties \
-        -config {allow_create true master_template {<header>{{ host_label }}</header>{% block body %}{% endblock %}}}
+        -config {wiki_allow_create true master_template {<header>{{ host_label }}</header>{% block body %}{% endblock %}}}
     ::ttrek::web::wiki::mount $router -store $store -prefix /plain \
-        -authorize allow_editor -csrf csrf_editor -config {allow_create true}
+        -authorize allow_editor -csrf csrf_editor -config {wiki_allow_create true}
     set result {}
     foreach context {{} {member yes} {member yes user editor} {user editor}} {
         set body [dict get [$router dispatch {method GET path /dynamic/welcome} $context] body]
@@ -561,7 +561,7 @@ proc wiki_attachment_post {path body} {
 }
 
 test attachment-form-1 {an empty selection or legacy form succeeds and a malformed selection changes no revision} -setup setup_wiki -body {
-    ::ttrek::web::wiki::mount $router -store $store -prefix /desk -authorize allow_editor -csrf csrf_editor -config {allow_create true}
+    ::ttrek::web::wiki::mount $router -store $store -prefix /desk -authorize allow_editor -csrf csrf_editor -config {wiki_allow_create true}
     set new {title=Guide&markdown=Original&csrf=test-token}
     set edit {title=Guide&markdown=Updated&revision=1&csrf=test-token}
     list [dict get [wiki_attachment_post /_new "$new&attachment="] statusCode] \
@@ -593,7 +593,7 @@ proc setup_wiki_attachments {} {
     set fileMount [::ttrek::web::files::mount $::router -store $::files -prefix /desk/files \
         -user {-store {} -session-cookie {}} -read-authorize [list ::ttrek::web::wiki::published_file $::store $::files]]
     ::ttrek::web::wiki::mount $::router -store $::store -prefix /desk -authorize allow_editor -csrf csrf_editor \
-        -files $fileMount -config {allow_create true}
+        -files $fileMount -config {wiki_allow_create true}
     rename ::ttrek::web::files::current_owner ::ttrek::web::files::saved_current_owner
     interp alias {} ::ttrek::web::files::current_owner {} apply {{mount request context} {
         expr {$context eq {} ? "" : "editor"}

@@ -107,7 +107,7 @@ proc ::ttrek::web::wiki::view {config request context path} {
         set html [render_page $config index.html.jinja $fields]
     } else {
         set revisions {}
-        if {[dict get $config -config show_revisions]} {
+        if {[dict get $config -config wiki_show_revisions]} {
             foreach revision [history $store $path] {
                 lappend revisions [dict create number [dict get $revision revision] \
                     created_at [dict get $revision created_at]]
@@ -131,7 +131,7 @@ proc ::ttrek::web::wiki::view {config request context path} {
 }
 
 proc ::ttrek::web::wiki::create_url {config parent} {
-    if {[dict get $config -authorize] eq {} || ![dict get $config -config allow_create]} {return {}}
+    if {[dict get $config -authorize] eq {} || ![dict get $config -config wiki_allow_create]} {return {}}
     return [dict get $config -prefix]/_new[string trimright $parent /]
 }
 
@@ -155,8 +155,8 @@ proc ::ttrek::web::wiki::authorized_create_url {config request context parent} {
 
 # Authorize and publish a new item with its selected attachment.
 proc ::ttrek::web::wiki::new {config request context parent} {
-    if {[dict get $request method] eq "POST" && ![dict get $config -config allow_create]} {
-        fail 403 "Wiki page creation is disabled on this mount (allow_create is false)."
+    if {[dict get $request method] eq "POST" && ![dict get $config -config wiki_allow_create]} {
+        fail 403 "Wiki page creation is disabled on this mount (wiki_allow_create is false)."
     }
     if {[create_url $config $parent] eq {}} {fail 404 "creation is disabled"}
     if {![authorized $config $request $context create $parent]} {fail 403 "creation is not authorized"}
@@ -189,7 +189,7 @@ proc ::ttrek::web::wiki::new {config request context parent} {
         set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both visibility public multiple true name attachment} $request $context]
         dict set fields attachment_picker [list S $picker]
     }
-    dict set fields editing {BOOL 1}
+    dict set fields editing [list BOOL [dict get $config -config wiki_include_editor]]
     dict set fields creating {BOOL 1}
     response 200 [render_page $config edit.html.jinja $fields]
 }
@@ -236,7 +236,7 @@ proc ::ttrek::web::wiki::edit {config request context path} {
         dict set fields attachments [attachment_rows [dict get $config -files] $path]
         dict set fields attachment_picker [list S $picker]
     }
-    dict set fields editing {BOOL 1}
+    dict set fields editing [list BOOL [dict get $config -config wiki_include_editor]]
     response 200 [render_page $config edit.html.jinja $fields]
 }
 
@@ -273,8 +273,12 @@ proc ::ttrek::web::wiki::dispatch {config action request context params} {
 # Hosts can share an image-aware safe Markdown renderer across packages.
 proc ::ttrek::web::wiki::render_markdown {config markdown} {
     set command [dict get $config -render-markdown]
-    if {$command ne {}} {return [{*}$command $markdown]}
-    return [::cmark_gfm::render_gfm_html $markdown]
+    set images [dict get $config -config wiki_allow_images]
+    if {$command ne {}} {
+        set html [{*}$command $markdown]
+        if {$images} {return $html}
+    }
+    return [::cmark_gfm::render_gfm_html $markdown -images [expr {$images ? "on" : "off"}]]
 }
 
 # Prepare this page's attachment links and IDs for the reader and editor templates.

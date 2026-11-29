@@ -54,7 +54,7 @@ proc ::ttrek::web::wiki::view_folder {config properties request context} {
 }
 
 # Host configuration is local to a mount; package defaults remain unchanged.
-proc ::ttrek::web::wiki::page_templates {config {extraTemplates {}}} {
+proc ::ttrek::web::wiki::page_templates {{config {-config {templates {} master_template {}}}} {extraTemplates {}}} {
     variable templates
     init_templates
     set settings [dict get $config -config]
@@ -77,6 +77,7 @@ proc ::ttrek::web::wiki::render_page {config name fields {extraTemplates {}}} {
         home [url $config /] assets [dict get $config -prefix]/_assets]]
     dict set context navigation [rows_field $navigation]
     dict set context editing {BOOL 0}
+    dict set context allow_images [list BOOL [dict get $config -config wiki_allow_images]]
     dict set context creating {BOOL 0}
     dict set context show_edit_controls {BOOL 1}
     dict set context create_url {S {}}
