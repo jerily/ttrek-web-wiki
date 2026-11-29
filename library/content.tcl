@@ -93,10 +93,12 @@ proc ::ttrek::web::wiki::validate_page {title markdown} {
 }
 
 # Browser-created pages have no source_path and are preserved by source sync.
-proc ::ttrek::web::wiki::add {store parent title markdown} {
+proc ::ttrek::web::wiki::add {store parent title markdown {pageSlug {}}} {
     canonical_path $parent
     lassign [validate_page $title $markdown] title markdown
-    set path [canonical_path [string trimright $parent /]/[slug $title]]
+    if {$pageSlug eq {}} {set pageSlug [slug $title]}
+    if {![regexp {^[a-z0-9]+(-[a-z0-9]+)*$} $pageSlug]} {fail 400 "invalid page slug"}
+    set path [canonical_path [string trimright $parent /]/$pageSlug]
     db_transaction [dict get $store -connection] {
         if {[dict get [load $store $parent] item_type] ne "folder"} {fail 400 "parent must be a folder"}
         set rows [dict get [execute $store [path_filter [db_select web_wiki_items] $path]] rows]
@@ -170,7 +172,7 @@ proc ::ttrek::web::wiki::add_source {itemsVar path item} {
     dict set items $path $item
 }
 
-proc ::ttrek::web::wiki::scan {store directory relative parent itemsVar} {
+proc ::ttrek::web::wiki::scan {store directory relative parent itemsVar sourcePaths} {
     upvar 1 $itemsVar items
     foreach filename [lsort [glob -nocomplain -directory $directory *]] {
         set name [file tail $filename]
@@ -182,12 +184,16 @@ proc ::ttrek::web::wiki::scan {store directory relative parent itemsVar} {
             set path $prefix/[slug $name]
             add_source items $path [dict create parent_path $parent item_type folder title $name \
                 markdown {} source_markdown {} source_path $source]
-            scan $store $filename $source $path items
+            scan $store $filename $source $path items $sourcePaths
         } elseif {$type eq "file" && [string tolower [file extension $filename]] in {.md .markdown}} {
             set markdown [read_file $filename]
             set title [title $markdown $name]
-            set pageSlug [slug $title]
-            add_source items $prefix/$pageSlug [dict create parent_path $parent item_type page \
+            if {[dict exists $sourcePaths $source]} {
+                set path [dict get $sourcePaths $source]
+            } else {
+                set path $prefix/[slug [file rootname $name]]
+            }
+            add_source items $path [dict create parent_path $parent item_type page \
                 title $title markdown $markdown source_markdown $markdown source_path $source]
         }
     }
@@ -200,14 +206,21 @@ proc ::ttrek::web::wiki::sync {store directory} {
     set items {}
     add_source items / [dict create parent_path / item_type folder title [dict get $store -title] \
         markdown {} source_markdown {} source_path {}]
-    # Complete validation before starting any database writes.
-    scan $store [file normalize $directory] {} / items
     set counts {created 0 revised 0 reactivated 0 deactivated 0}
     db_transaction [dict get $store -connection] {
         set existing {}
-        foreach row [dict get [execute $store [db_select web_wiki_items]] rows] {
+        # Older imports keyed pages by heading. Keep the published path for a
+        # known source, preferring its active row over retired heading variants.
+        set sourcePaths {}
+        set query [db_order_by [db_select web_wiki_items] -expr {active ASC, updated_at ASC, path ASC}]
+        foreach row [dict get [execute $store $query] rows] {
             dict set existing [dict get $row path] $row
+            set source [dict get $row source_path]
+            if {$source ne {} && [dict get $row item_type] eq "page"} {
+                dict set sourcePaths $source [dict get $row path]
+            }
         }
+        scan $store [file normalize $directory] {} / items $sourcePaths
         # Keep browser-created pages and their folder hierarchy accessible.
         set browserPaths {}
         dict for {path old} $existing {

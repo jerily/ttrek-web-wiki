@@ -11,6 +11,11 @@
             "csrf"
           ],
           "properties": {
+            "slug": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "maxLength": 1023
+            },
             "title": {
               "type": "string"
             },

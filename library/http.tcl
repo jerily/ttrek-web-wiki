@@ -164,7 +164,9 @@ proc ::ttrek::web::wiki::new {config request context parent} {
         if {![{*}$csrf verify $request $context [dict get $fields csrf]]} {fail 403 "invalid CSRF token"}
         render_markdown $config [dict get $fields markdown]
         db_transaction [dict get $store -connection] {
-            set item [add $store $parent [dict get $fields title] [dict get $fields markdown]]
+            set pageSlug {}
+            if {[dict exists $fields slug]} {set pageSlug [dict get $fields slug]}
+            set item [add $store $parent [dict get $fields title] [dict get $fields markdown] $pageSlug]
             set path [dict get $item path]
             if {[dict exists $config -reserved-path] && $path eq [dict get $config -reserved-path]} {
                 fail 409 "This path is reserved for the files library"

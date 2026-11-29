@@ -57,6 +57,8 @@ Request handlers receive `request context params` and return dictionaries with
 The underscore route segments are reserved. Hosts retain the original request
 fields, authentication context and headers during dispatch.
 
+The creation form takes a permanent URL slug alongside the editable title. For a wiki mounted at `/wiki`, publishing slug `school` under the root gives the page URL `/wiki/school`. Title edits keep that address and its revision history.
+
 Authorization callback: `callback request context action path` returns a boolean.
 Action is `edit` or `save` for existing items, or `create` for both creation-form and creation-POST requests. For `create`, path identifies the existing parent folder; other actions identify the item. Paths are canonical and relative to the mount.
 CSRF callback: `callback issue request context {}` returns a nonempty session token;
