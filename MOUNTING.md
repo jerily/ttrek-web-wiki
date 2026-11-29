@@ -144,8 +144,7 @@ set plan [widget collect {wiki/view_item {path guides/start-here} intro}]
 return [render guide.jinja {} -widgets $plan]
 ```
 
-The widget emits just the rendered content. Place it directly in the template
-or supply any surrounding markup there.
+Each placement renders the page content and adds an edit link when the mount authorizes the current request to edit that path. The link opens the mounted editor for that page.
 
 ```jinja
 {% include "widgets.jinja" %}

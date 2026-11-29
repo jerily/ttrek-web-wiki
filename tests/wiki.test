@@ -23,10 +23,8 @@ proc cleanup_wiki {} {
     removeDirectory $::sourceDir
 }
 
-proc widget_body {mount path} {
-    set query [::ttrek::web::wiki::view_item_query $mount [dict create path $path] {} {}]
-    set rows [dict get [::tpersist::db_execute [dict get $mount -store -connection] $query] rows]
-    set data [::ttrek::web::wiki::view_item_fields $mount $rows]
+proc widget_body {mount path {context {}}} {
+    set data [::ttrek::web::wiki::view_item $mount [dict create path $path] {method GET} $context]
     set partial [dict get [::ttrek::web::wiki::page_templates $mount] view-item.html.jinja]
     ::jinja2::render $partial [::tjson::typed_to_json [list M [dict create widget_data [list M $data]]]]
 }
@@ -94,6 +92,15 @@ proc mount_editor {{prefix /wiki}} {
     ::ttrek::web::wiki::mount $::router -store $::store -prefix $prefix \
         -authorize ::allow_editor -csrf ::csrf_editor
 }
+test widget-section-edit {only editors see the edit link for each existing page at its own prefix} -setup setup_wiki -body {
+    set mount [mount_editor /handbook]
+    list [regexp {href="/handbook/_edit/welcome">Edit Welcome</a>} [widget_body $mount /welcome {user editor}]] \
+        [regexp {href="/handbook/_edit/guides/start-here">Edit Start Here</a>} [widget_body $mount guides/start-here {user editor}]] \
+        [string match {*_edit*} [widget_body $mount /welcome {user reader}]] \
+        [string match {*_edit*} [widget_body $mount /welcome]] \
+        [widget_body $mount /missing {user editor}] [widget_body $mount /guides {user editor}]
+} -cleanup cleanup_wiki -result {1 1 0 0 {} {}}
+
 proc post_edit {{body {title=Welcome&markdown=%23+Updated&revision=1&csrf=test-token}}} {
     $::router dispatch [dict create method POST path /wiki/_edit/welcome \
         headers {Content-Type application/x-www-form-urlencoded} body $body] {user editor}

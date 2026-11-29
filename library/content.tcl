@@ -34,12 +34,6 @@ proc ::ttrek::web::wiki::widget_path {path} {
     canonical_path $path
 }
 
-proc ::ttrek::web::wiki::view_item_query {config properties request context} {
-    set query [path_filter [db_select web_wiki_items -columns markdown] [widget_path [dict get $properties path]]]
-    set query [db_where $query -expr {active = TRUE AND item_type = 'page'}]
-    db_limit [scope [dict get $config -store] $query] 1
-}
-
 proc ::ttrek::web::wiki::canonical_path {path} {
     if {$path eq "/"} {return /}
     if {![regexp {^(/[a-z0-9]+(-[a-z0-9]+)*)+$} $path] || [string length $path] > 1024} {
