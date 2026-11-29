@@ -347,13 +347,14 @@ function setupMarkdownEditor(textarea) {
     number: createButton("Ordered list", "number", "Ordered list", { icon: ListOrderedIconSvg, pressed: true }),
     link: createButton("Link", "link", "Create or edit link", { icon: LinkIconSvg, pressed: true }),
     table: createButton("Table", "table", "Insert table", { icon: TableIconSvg }),
-    image: createButton("Image", "image", "Insert attachment image", { icon: PhotoIconSvg }),
+    image: createButton("Image", "image", "Insert image", { icon: PhotoIconSvg }),
     source: createButton("Markdown", "source", "Edit Markdown source", {
       icon: FileTextIconSvg,
       pressed: true,
       showLabel: true,
     }),
   };
+  controls.image.setAttribute("aria-haspopup", "dialog");
   controls.source.classList.add("markdown-editor__mode-button");
   const headingSelect = createHeadingSelect();
   const tableActions = document.createElement("select");

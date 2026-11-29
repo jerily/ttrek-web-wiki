@@ -104,7 +104,7 @@ configuration errors and propagate to the host's error handler.
 
 ## Editor configuration
 
-Set `wiki_include_editor=false` in `-config` to use a plain Markdown textarea on writing forms. The rich editor defaults to enabled. A configured picker works in either mode. Set `wiki_allow_images=false` to suppress inline Markdown images and display attached images as download links. The built-in renderer applies that image policy. A supplied Markdown callback still validates the submission.
+Set `wiki_include_editor=false` in `-config` to use a plain Markdown textarea on writing forms. The rich editor defaults to enabled. **Add files** works in either mode with a bound library. Set `wiki_allow_images=false` to hide **Insert image** and suppress inline Markdown images. The built-in renderer applies that image policy. A supplied Markdown callback still validates the submission.
 
 In hosted apps, `[settings]` accepts those same switches. `wiki_master_template` names a file under the project’s `templates/` directory. A native Tcl mount takes the master’s Jinja source in `master_template`. Keep the `body` block and load editor assets only when `editing` is true.
 
@@ -177,6 +177,12 @@ The edit form can detach one existing file by sending its ID in
 `remove_attachment`. Saving removes that page's link in the same transaction as
 the revision. The owner keeps the original, and other published pages retain
 their own attachments.
+
+Use **Insert image** in the visual editor to browse the library, reuse an image
+attached to the page, or upload a new one. Confirm the image and its alt text
+to insert it at the cursor. Click an embedded image to replace it, edit its alt
+text, or remove it from the document. Published pages list all linked files in
+**Attachments** near the title.
 
 ## Generated app handlers
 

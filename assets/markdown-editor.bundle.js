@@ -280,6 +280,7 @@
         img.alt = imageAlt(match[1]);
       }
       img.className = "markdown-editor__image";
+      img.title = "Edit image";
       img.draggable = false;
       return img;
     }
@@ -315,47 +316,46 @@
 
   function setupAttachmentImages(form, editor, images, changed) {
     availableByEditor.set(editor, images);
-    const dialog = form?.querySelector("[data-attachment-image-dialog]");
-    if (!dialog) return null;
-    const fileSelect = dialog.querySelector("select");
-    const altInput = dialog.querySelector("input");
-    const apply = dialog.querySelector("[data-image-apply]");
-    const remove = dialog.querySelector("[data-image-remove]");
-    const pickerField = form.querySelector('[data-file-selection][name="attachment"]');
-    const detach = form.querySelector('[name="remove_attachment"]');
-    const pending = new Map();
+    const picker = form?.querySelector("[data-editor-image-picker]");
+    const field = form?.querySelector('[data-file-selection][name="attachment"]');
+    const filePicker = field?.closest("[data-files-picker]");
+    if (!picker?.openImagePicker || !filePicker?.getSelectedFiles) return null;
+
+    const surface = editor.getRootElement();
     const feedback = form.querySelector("[data-image-feedback]");
-    let savedSelection;
-    editor.registerUpdateListener(({ editorState }) => {
-      editorState.read(() => {
-        const selection = $r();
-        if (selection && !dialog.open) savedSelection = selection.clone();
-      });
-    });
-    let editingKey;
-    let original;
+    const excluded = new Set();
+    let lastSelection;
+    let selectedImageKey;
+    let picking = false;
+
+    function addImage(item) {
+      if (!excluded.has(item.id) && /^image\/(png|jpeg|gif|webp)$/.test(item.mime)) {
+        images.set(item.url, item);
+      }
+    }
 
     function refresh() {
-      feedback.hidden = true;
       images.clear();
-      for (const option of detach?.querySelectorAll("[data-image-url]") || []) {
-        if (option.value !== detach.value) images.set(option.dataset.imageUrl, option.textContent);
+      excluded.clear();
+      for (const row of form.querySelectorAll("[data-attached-file]")) {
+        const { id, url, filename, mime } = row.dataset;
+        if (row.querySelector('[name="remove_attachment"]')?.checked) excluded.add(id);
+        else addImage({ id, url, filename, mime });
       }
-      // The picker reports the resolved read URL and MIME of its last selection,
-      // including after an upload or a visibility change creates a new file ID.
-      const ids = pickerField?.value.split(",").filter(Boolean) || [];
-      if (ids.length && /^image\/(png|jpeg|gif|webp)$/.test(pickerField.dataset.mime)) {
-        pending.set(ids.at(-1), [pickerField.dataset.url, pickerField.dataset.filename]);
-      }
-      for (const [id, item] of pending) {
-        if (ids.includes(id)) images.set(...item);
-        else pending.delete(id);
-      }
+      for (const item of filePicker.getSelectedFiles()) addImage(item);
+      feedback.hidden = true;
       changed();
     }
 
+    form.addEventListener("change", event => {
+      if (event.target === field || event.target.matches('[name="remove_attachment"]')) refresh();
+    });
     form.addEventListener("submit", event => {
-      if (editor.getRootElement().hidden) return;
+      if (picking) {
+        event.preventDefault();
+        return;
+      }
+      if (surface.hidden) return;
       const missing = editor.read(() => ss(AttachmentImageNode).some(node =>
         !images.has(node.getTextContent().match(imageSyntax)?.[2])));
       feedback.hidden = !missing;
@@ -364,68 +364,86 @@
         feedback.focus();
       }
     });
-    pickerField?.addEventListener("change", refresh);
-    detach?.addEventListener("change", refresh);
     refresh();
 
-    function open(clickedKey) {
-      editor.read(() => {
-        const selection = $r() || savedSelection;
-        const image = clickedKey ? Do(clickedKey)
-          : Or(selection) ? selection.getNodes()[0] : null;
-        editingKey = image instanceof AttachmentImageNode ? image.getKey() : null;
-        original = editingKey ? image.getTextContent().match(imageSyntax) : null;
-        savedSelection = selection?.clone();
+    editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const selection = $r();
+        if (selection && !picking) lastSelection = selection.clone();
+        const node = Or(selection) && selection.getNodes()[0];
+        const key = node instanceof AttachmentImageNode ? node.getKey() : null;
+        if (key !== selectedImageKey) {
+          if (selectedImageKey) editor.getElementByKey(selectedImageKey)?.classList.remove("is-selected");
+          if (key) editor.getElementByKey(key)?.classList.add("is-selected");
+          selectedImageKey = key;
+        }
       });
-      fileSelect.replaceChildren(...Array.from(images, ([url, name]) => new Option(name, url)));
-      if (original && images.has(original[2])) fileSelect.value = original[2];
-      altInput.value = original ? imageAlt(original[1]) : images.get(fileSelect.value) || "";
-      apply.disabled = !images.size;
-      remove.hidden = !editingKey;
-      dialog.querySelector("[data-image-empty]").hidden = images.size > 0;
-      dialog.showModal();
+    });
+
+    async function open(clickedKey) {
+      if (picking) return;
+      const { bookmark, key, original } = editor.read(() => {
+        const selection = $r() || lastSelection;
+        const node = clickedKey ? Do(clickedKey)
+          : Or(selection) ? selection.getNodes()[0] : null;
+        const image = node instanceof AttachmentImageNode ? node : null;
+        return {
+          bookmark: selection?.clone(),
+          key: image?.getKey(),
+          original: image?.getTextContent().match(imageSyntax),
+        };
+      });
+      picking = true;
+      try {
+        const result = await picker.openImagePicker({
+          items: Array.from(images.values()),
+          excludeIds: excluded,
+          currentUrl: original?.[2],
+          alt: original ? imageAlt(original[1]) : "",
+          stage: item => filePicker.stageFile(item),
+        });
+
+        surface.focus({ preventScroll: true });
+        editor.update(() => {
+          if (bookmark) Wo(bookmark);
+          if (!result) return;
+          const image = key ? Do(key) : null;
+          if (result.action === "remove") {
+            image?.selectNext(0, 0);
+            image?.remove();
+            return;
+          }
+          if (!images.has(result.item.url)) return;
+          const label = original && result.alt === imageAlt(original[1]) ? original[1]
+            : result.alt.replace(/[\\[\]*_`~<>&]/g, "\\$&");
+          const source = `![${label}](${result.item.url}${original?.[3] || ""})`;
+          if (image) {
+            lt$3(image, imageSource, source).selectNext(0, 0);
+          } else {
+            const range = $r();
+            (wr(range) ? range : Ro().selectEnd()).insertNodes([createImage(source)]);
+          }
+        }, { discrete: true });
+      } finally {
+        picking = false;
+        editor.focus();
+      }
     }
 
-    fileSelect.addEventListener("change", () => {
-      if (!editingKey) altInput.value = images.get(fileSelect.value) || "";
-    });
-    dialog.querySelector("[data-image-cancel]").addEventListener("click", () => dialog.close());
-    function finish(deleting) {
-      if (!deleting && !images.has(fileSelect.value)) return;
-      dialog.close();
-      feedback.hidden = true;
-      editor.update(() => {
-        if (savedSelection) Wo(savedSelection);
-        const image = editingKey ? Do(editingKey) : null;
-        if (deleting) {
-          image?.remove();
-          return;
-        }
-        const label = original && altInput.value === imageAlt(original[1]) ? original[1]
-          : altInput.value.replace(/[\\[\]*_`~<>&]/g, "\\$&");
-        const source = `![${label}](${fileSelect.value}${original?.[3] || ""})`;
-        if (image) lt$3(image, imageSource, source).selectNext();
-        else {
-          const selection = $r();
-          const range = wr(selection) ? selection : Ro().selectEnd();
-          range.insertNodes([createImage(source)]);
-        }
-      });
-      editor.focus();
-    }
-    apply.addEventListener("click", () => finish(false));
-    remove.addEventListener("click", () => finish(true));
-    dialog.addEventListener("keydown", event => {
-      if (event.key === "Enter" && event.target === altInput) {
-        event.preventDefault();
-        apply.click();
-      }
-    });
-    editor.getRootElement().addEventListener("click", event => {
+    surface.addEventListener("click", event => {
       if (!event.target.closest?.(".markdown-editor__image")) return;
       const key = editor.read(() => Io(event.target)?.getKey());
       if (key) open(key);
     });
+    editor.registerCommand(Ee$1, event => {
+      const selection = $r();
+      const node = Or(selection) && selection.getNodes()[0];
+      if (!(node instanceof AttachmentImageNode)) return false;
+      event?.preventDefault();
+      const key = node.getKey();
+      queueMicrotask(() => open(key));
+      return true;
+    }, Qi);
     return open;
   }
 
@@ -775,13 +793,14 @@
       number: createButton("Ordered list", "number", "Ordered list", { icon: ListOrderedIconSvg, pressed: true }),
       link: createButton("Link", "link", "Create or edit link", { icon: LinkIconSvg, pressed: true }),
       table: createButton("Table", "table", "Insert table", { icon: TableIconSvg }),
-      image: createButton("Image", "image", "Insert attachment image", { icon: PhotoIconSvg }),
+      image: createButton("Image", "image", "Insert image", { icon: PhotoIconSvg }),
       source: createButton("Markdown", "source", "Edit Markdown source", {
         icon: FileTextIconSvg,
         pressed: true,
         showLabel: true,
       }),
     };
+    controls.image.setAttribute("aria-haspopup", "dialog");
     controls.source.classList.add("markdown-editor__mode-button");
     const headingSelect = createHeadingSelect();
     const tableActions = document.createElement("select");

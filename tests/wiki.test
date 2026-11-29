@@ -626,17 +626,30 @@ test attachment-route-1 {owned files publish through this library and foreign fi
         [string match "*href=\"/desk/files/read/$mine\"*guide.pdf*" $rendered]
 } -cleanup cleanup_wiki_attachments -result {404 1 {WEB WIKI 404} /desk/guide 404 1 Original /guide {} 1}
 
-test attachment-image-editor {the edit form exposes embed URLs for attached images only} \
+test attachment-image-editor {a saved image can be reused by a second editor and only explicit Markdown embeds it} \
         -constraints attachmentLibrary -setup setup_wiki_attachments -body {
     set png [binary decode base64 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOaC+ZkAAAAASUVORK5CYII=]
-    set photo [dict get [::ttrek::web::files::accept $files editor {Cover & photo.png} image/png $png] id]
+    set photo [dict get [::ttrek::web::files::accept $files contributor {Cover & photo.png} image/png $png] id]
     set pdf [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf {%PDF-1.7}] id]
-    wiki_attachment_post /_new "title=Guide&markdown=Original&csrf=test-token&attachment=$photo,$pdf"
+    wiki_attachment_post /_new "title=Guide&markdown=Original&csrf=test-token&attachment=$pdf"
+    ::ttrek::web::files::attach $files contributor $photo /guide
+    set url /desk/files/read/$photo
+    set reader [dict get [$router dispatch {method GET path /desk/guide}] body]
+    set create [dict get [$router dispatch {method GET path /desk/_new} {user editor}] body]
     set body [dict get [$router dispatch {method GET path /desk/_edit/guide} {user editor}] body]
-    list [string match {*data-attachment-image-dialog*} $body] \
-        [string match "*data-image-url=\"/desk/files/read/$photo\">Cover &amp; photo.png*" $body] \
-        [string match "*data-image-url=\"/desk/files/read/$pdf\"*" $body]
-} -cleanup cleanup_wiki_attachments -result {1 1 0}
+    set savedImage 0
+    foreach row [regexp -all -inline {<[^<>]+data-attached-file[^<>]*>} $body] {
+        if {[string first "data-url=\"$url\"" $row] >= 0 &&
+            [string first {data-mime="image/png"} $row] >= 0} {set savedImage 1}
+    }
+    set edit "title=Guide&markdown=Figure%3A%20%21%5BDiagram%5D($url)&revision=1&csrf=test-token"
+    set saved [wiki_attachment_post /_edit/guide $edit]
+    set revised [dict get [$router dispatch {method GET path /desk/guide}] body]
+    list [string match {*data-files-image-picker*} $create] [string match {*data-files-image-picker*} $body] $savedImage \
+        [string match "*<summary*Attachments*<a href=\"$url\"*</details>*<p>Original</p>*" $reader] \
+        [string match "*<img src=\"$url\"*" $reader] [dict get $saved statusCode] \
+        [regexp -all "<img src=\"$url\"" $revised] [regexp -all "href=\"$url\"" $revised]
+} -cleanup cleanup_wiki_attachments -result {1 1 1 1 0 303 1 1}
 
 test attachment-detach {only a valid save on the attached page removes its public link and keeps the owner's bytes} \
         -constraints attachmentLibrary -setup setup_wiki_attachments -body {

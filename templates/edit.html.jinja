@@ -9,27 +9,24 @@
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
   <textarea id="markdown" name="markdown" rows="20"{% if editing %} data-markdown-editor{% endif %}>{{ markdown }}</textarea>
-  {% if attachment_picker and editing and allow_images %}
-  <dialog data-attachment-image-dialog aria-label="Attachment image">
-    <label>Image attachment<select></select></label>
-    <p data-image-empty>Select or upload an image under “Add files” first.</p>
-    <label>Alt text<input type="text"></label>
-    <div class="actions">
-      <button type="button" data-image-apply>Apply image</button>
-      <button type="button" data-image-remove>Remove image</button>
-      <button type="button" data-image-cancel>Cancel</button>
-    </div>
-  </dialog>
+  {% if image_picker %}
+  {{ image_picker|safe }}
   <p data-image-feedback tabindex="-1" role="alert" hidden>An image in the text is no longer selected as an attachment. Keep the attachment or remove the image from the text before publishing.</p>
   {% endif %}
   {% if attachment_picker %}{{ attachment_picker|safe }}{% endif %}
   {% if attachments %}
-  <label>Remove an attachment
-    <select name="remove_attachment">
-      <option value="">Keep all attachments</option>
-      {% for file in attachments %}<option value="{{ file.id }}"{% if file.image == '1' %} data-image-url="{{ file.url }}"{% endif %}>{{ file.name }}</option>{% endfor %}
-    </select>
-  </label>
+  <fieldset class="saved-attachments">
+    <legend>Current attachments</legend>
+    <ul>
+      {% for file in attachments %}
+      <li data-attached-file data-id="{{ file.id }}" data-url="{{ file.url }}" data-filename="{{ file.name }}" data-mime="{{ file.mime }}">
+        <a href="{{ file.url }}">{{ file.name }}</a>
+        <label><input type="radio" name="remove_attachment" value="{{ file.id }}" aria-label="Remove {{ file.name }} on save">Remove</label>
+      </li>
+      {% endfor %}
+    </ul>
+    <label><input type="radio" name="remove_attachment" value="" checked>Keep all attachments<span class="undo-removal"> (undo removal)</span></label>
+  </fieldset>
   {% endif %}
   <div class="actions"><button type="submit">{% if creating %}Publish page{% else %}Publish revision{% endif %}</button><a href="{{ cancel }}">Cancel</a></div>
 </form>

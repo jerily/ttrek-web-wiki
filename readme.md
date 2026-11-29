@@ -133,7 +133,7 @@ The saved title supplies the visible page heading. Rendering omits a leading Mar
 
 The locally bundled Lexical editor supports paragraphs, headings, quotes, bold/italic text, lists, links, undo/redo and a Markdown source toggle. It enhances `textarea[data-markdown-editor]`; the plain textarea works without JavaScript. Opening and saving does not rewrite an unchanged document.
 
-Use **Insert table** to create a GFM pipe table. Click a cell to edit its contents or use **Table actions** to change rows, columns and alignment. On a wiki with a files library, **Insert attachment image** offers images already attached to the page and images selected under **Add files**. Click an inserted image to change its attachment or alt text, or to remove it from the text. Code blocks, raw HTML, images outside the attachment selection and unsupported table syntax open in Markdown source mode.
+Use **Insert table** to create a GFM pipe table. Click a cell to edit its contents or use **Table actions** to change rows, columns and alignment. On a wiki with a files library, **Insert image** lets you choose a thumbnail from the page or your library, or upload an image. Click an inserted image to change its attachment or alt text, or to remove it from the text. The page lists all attached files by name under **Attachments**. Code blocks, raw HTML, images outside the attachment selection and unsupported table syntax open in Markdown source mode.
 
 To rebuild the shipped bundle after editing `frontend/markdown-editor.js`:
 

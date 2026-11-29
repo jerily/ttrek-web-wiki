@@ -185,10 +185,7 @@ proc ::ttrek::web::wiki::new {config request context parent} {
     if {$token eq {}} {error "CSRF callback returned an empty token"}
     set fields [text_fields [dict create title {New page} item_title {} \
         markdown {} csrf $token cancel [url $config $parent]]]
-    if {[dict get $config -files] ne {}} {
-        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both visibility public multiple true name attachment} $request $context]
-        dict set fields attachment_picker [list S $picker]
-    }
+    set fields [dict merge $fields [editor_file_fields $config $request $context]]
     dict set fields editing [list BOOL [dict get $config -config wiki_include_editor]]
     dict set fields creating {BOOL 1}
     response 200 [render_page $config edit.html.jinja $fields]
@@ -231,10 +228,9 @@ proc ::ttrek::web::wiki::edit {config request context path} {
     set fields [text_fields [dict create title $title item_title [dict get $item title] \
         markdown [dict get $item markdown] csrf $token revision [dict get $item revision] \
         cancel [url $config $path]]]
+    set fields [dict merge $fields [editor_file_fields $config $request $context]]
     if {[dict get $config -files] ne {}} {
-        set picker [::ttrek::web::files::picker_html [dict get $config -files] {mode both visibility public multiple true name attachment} $request $context]
         dict set fields attachments [attachment_rows [dict get $config -files] $path]
-        dict set fields attachment_picker [list S $picker]
     }
     dict set fields editing [list BOOL [dict get $config -config wiki_include_editor]]
     response 200 [render_page $config edit.html.jinja $fields]
@@ -281,12 +277,26 @@ proc ::ttrek::web::wiki::render_markdown {config markdown} {
     return [::cmark_gfm::render_gfm_html $markdown -images [expr {$images ? "on" : "off"}]]
 }
 
+# Render both controls against the same mount. The ordinary picker owns the form field.
+proc ::ttrek::web::wiki::editor_file_fields {config request context} {
+    set files [dict get $config -files]
+    if {$files eq {}} {return {}}
+    set fields [dict create attachment_picker [list S [::ttrek::web::files::picker_html $files \
+        {mode both visibility public multiple true name attachment} $request $context]]]
+    if {[dict get $config -config wiki_include_editor] && [dict get $config -config wiki_allow_images]
+            && [llength [info commands ::ttrek::web::files::image_picker_html]]} {
+        dict set fields image_picker [list S [::ttrek::web::files::image_picker_html $files \
+            {editor true visibility public} $request $context]]
+    }
+    return $fields
+}
+
 # Prepare this page's attachment links and IDs for the reader and editor templates.
 proc ::ttrek::web::wiki::attachment_rows {files path} {
     set links {}
     foreach file [::ttrek::web::files::attachments [dict get $files -store] $path] {
         set id [dict get $file id]
-        lappend links [dict create id $id name [dict get $file filename] \
+        lappend links [dict create id $id name [dict get $file filename] mime [dict get $file mime] \
             url "[dict get $files -prefix]/read/$id" image [::ttrek::web::files::resizable [dict get $file mime]]]
     }
     return [rows_field $links]

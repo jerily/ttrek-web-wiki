@@ -205,3 +205,9 @@
   vertical-align: middle;
   cursor: pointer;
 }
+
+.markdown-editor__image:hover,
+.markdown-editor__image.is-selected {
+  outline: 2px solid hsl(var(--ring, 217 91% 45%));
+  outline-offset: 2px;
+}

@@ -37,7 +37,7 @@
     }
   },
   "inputs": {
-    "settings.wiki_allow_images": {"type": "boolean", "default": true, "summary": "Display inline Markdown and attachment images. For hosted uploads mount a files library directly under the wiki."},
+    "settings.wiki_allow_images": {"type": "boolean", "default": true, "summary": "Display images embedded in Markdown and enable the editor’s image picker when a files library is bound. For hosted uploads mount a files library directly under the wiki."},
     "settings.wiki_include_editor": {"type": "boolean", "default": true, "summary": "Load the visual Markdown editor on writing forms. Disable for a plain Markdown textarea."},
     "settings.wiki_master_template": {"type": "string", "default": "", "summary": "Name of the project master layout under templates/. Include a body block."},
     "settings.wiki_allow_create": {"type": "boolean", "default": false, "summary": "Allow authorized editors to create content."},
