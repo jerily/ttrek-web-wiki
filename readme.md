@@ -31,23 +31,22 @@
 
 ## Dependencies and installation
 
-`ttrek.json` declares the Tcl runtime, `tpersist`, `tpathexp`, `cmark-gfm-tcl`, `tdom`, `jinja2-tcl`, `tjson`, and `tdbcsqlite3` dependencies. The SQLite driver supplies its `tdbc` and `sqlite3` dependencies transitively. Lexical build dependencies remain in `package.json`. The public registry provides the native dependency recipes, including `cmark-gfm-tcl`.
+`ttrek.json` declares the Tcl runtime, `tpersist`, `tpathexp`, `cmark-gfm-tcl`, `jinja2-tcl`, `tjson`, and `tdbcsqlite3` dependencies. The SQLite driver supplies its `tdbc` and `sqlite3` dependencies transitively. Lexical build dependencies remain in `package.json`. The public registry provides the native dependency recipes, including `cmark-gfm-tcl`.
 
 Install from the private ttrek registry:
 
 ```sh
-ttrek install -y ttrek-web-wiki@2.2.0
+ttrek install -y ttrek-web-wiki@3.0.0
 ```
 
 | Dependency | Tcl package |
 | --- | --- |
 | Tcl 8.6 or 9.x | `Tcl` |
-| tpersist 0.1.0+ | `tpersist` |
-| cmark-gfm-tcl 0.1.0+ | `cmark_gfm` |
-| tDOM 0.9.6+ (page maker) | `tdom` |
-| tpathexp 1.1.0+ | `tpathexp` |
-| jinja2-tcl 0.1.0+ | `jinja2` |
-| tjson 1.0.26+ | `tjson` |
+| tpersist 0.1.14+ | `tpersist` |
+| cmark-gfm-tcl 0.1.2+ | `cmark_gfm` |
+| tpathexp 1.2.0+ | `tpathexp` |
+| jinja2-tcl 0.2.0+ | `jinja2` |
+| tjson 1.0.30+ | `tjson` |
 | SQLite TDBC adapter | `tdbc::sqlite3` |
 
 Native dependencies must match the Tcl host ABI. This package itself is sourced Tcl and works with either loadable dependencies or dependencies registered statically by an embedded host.
@@ -59,7 +58,7 @@ cmake -S . -B build -DTCLSH=tclsh9.1
 cmake --install build --prefix "$PWD/stage"
 ```
 
-The result is `stage/lib/ttrek-web-wiki2.2.0`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
+The result is `stage/lib/ttrek-web-wiki3.0.0`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
 
 ## Usage
 
@@ -128,7 +127,7 @@ The saved title supplies the visible page heading. Rendering omits a leading Mar
 
 `templates/*.html.jinja` owns all HTML structure. The folder index, content view and editor extend `page.html.jinja`; the index includes the card template inside a loop. Navigation, revision history, editor scripts and empty states are also rendered in templates. Tcl handlers supply data instead of concatenating HTML.
 
-`library/templates.tcl` loads and validates the trusted templates once per interpreter, then calls `jinja2::render` with a template dictionary and path. Context strings, arrays and booleans are explicitly typed through `tjson::typed_to_json`. Ordinary values are automatically escaped exactly once. Use `|safe` for HTML produced by the Markdown renderer, including section bodies in `wiki/page_maker`. Content is data and is never parsed as a template. A host can supply its own trusted child template, as the company homepage does, to inherit the same layout.
+`library/templates.tcl` loads and validates the trusted templates once per interpreter, then calls `jinja2::render` with a template dictionary and path. Context strings, arrays and booleans are explicitly typed through `tjson::typed_to_json`. Ordinary values are automatically escaped exactly once. Use `|safe` for HTML produced by the Markdown renderer. Content is data and is never parsed as a template. A host can supply its own trusted child template, as the company homepage does, to inherit the same layout.
 
 ## Visual editor
 

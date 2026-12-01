@@ -43,38 +43,6 @@ proc ::ttrek::web::wiki::view_item {config properties request context} {
         edit_url [authorized_edit_url $config $request $context $path] title [dict get $item title]]
 }
 
-# Split the rendered document so references, tables and code blocks keep their Markdown semantics.
-proc ::ttrek::web::wiki::page_sections {html} {
-    package require tdom 0.9.6
-    set document [dom parse -html -keepEmpties "<div>$html</div>"]
-    try {
-        set sections {}
-        set headings [$document selectNodes {//*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][not(ancestor::blockquote or ancestor::li)]}]
-        foreach heading $headings {
-            set key [heading_key [$heading asText]]
-            if {$key eq {}} continue
-            set body {}
-            for {set node [$heading nextSibling]} {$node ne {}} {set node [$node nextSibling]} {
-                if {[$node nodeName] in {h1 h2 h3 h4 h5 h6}} break
-                append body [$node asHTML]
-            }
-            dict append sections $key [string trim $body]
-        }
-        return [text_fields $sections]
-    } finally {$document delete}
-}
-
-proc ::ttrek::web::wiki::page_maker {config properties request context} {
-    set name [dict get $properties template]
-    set templates [dict get $config -widget-templates]
-    if {![dict exists $templates $name]} {error "Unknown wiki/page_maker template: $name"}
-    set item [widget_item $config [widget_path [dict get $properties path]]]
-    if {$item eq {}} {return [text_fields {html {}}]}
-    set sections [page_sections [render_markdown $config [dict get $item markdown]]]
-    set json [::tjson::typed_to_json [list M [dict create widget_data [list M $sections]]]]
-    text_fields [dict create html [::jinja2::render [dict get $templates $name] $json -templates $templates -path $name]]
-}
-
 proc ::ttrek::web::wiki::folder_entries {config path} {
     set rows {}
     foreach entry [children [dict get $config -store] $path {child.path, child.title, child.item_type}] {

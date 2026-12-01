@@ -1,7 +1,7 @@
 # Register this mount's manifest routes on the supplied router.
 proc ::ttrek::web::wiki::mount {router args} {
     init_templates
-    set config [::ttrek::web::core::options [dict create -store {} -prefix /wiki -authorize {} -csrf {} -navigation {} -context {} -render-markdown {} -widget-templates {} -files {} -config {}] {*}$args]
+    set config [::ttrek::web::core::options [dict create -store {} -prefix /wiki -authorize {} -csrf {} -navigation {} -context {} -render-markdown {} -files {} -config {}] {*}$args]
     set settings [::ttrek::web::core::options {
         master_template {} templates {} wiki_allow_create false wiki_show_revisions true
         wiki_include_editor true wiki_allow_images true

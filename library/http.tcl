@@ -50,7 +50,7 @@ proc ::ttrek::web::wiki::header {request name} {
 }
 
 # Decode editor form fields strictly, then validate them against the action's OpenAPI schema.
-proc ::ttrek::web::wiki::form {request operation {sectionItem {}} {selector {}} {verify {}}} {
+proc ::ttrek::web::wiki::form {request operation {verify {}}} {
     variable root
     variable editorValidators
     if {[string tolower [string trim [lindex [split [header $request content-type] {;}] 0]]] ne \
@@ -73,15 +73,6 @@ proc ::ttrek::web::wiki::form {request operation {sectionItem {}} {selector {}} 
     if {$verify ne {}} {
         if {![dict exists $fields csrf]} {fail 400 "Missing CSRF token"}
         if {![{*}$verify [dict get $fields csrf]]} {fail 403 "invalid CSRF token"}
-    }
-    if {$selector ne {}} {
-        if {[dict exists $fields markdown] || [dict exists $fields title]} {fail 400 "Unexpected full-page fields"}
-        if {![dict exists $fields revision]} {fail 400 "Missing revision"}
-        if {[dict get $fields revision] ne [dict get $sectionItem revision]} {fail 409 "page changed; reload before saving"}
-        set parts [dict filter $fields key section_*]
-        set fields [dict remove $fields {*}[dict keys $parts]]
-        dict set fields title [dict get $sectionItem title]
-        dict set fields markdown [merge_sections [dict get $sectionItem markdown] $selector $parts]
     }
     if {![info exists editorValidators($operation)]} {
         set schema [read_file [file join $root schemas $operation.json]]
@@ -204,33 +195,6 @@ proc ::ttrek::web::wiki::new {config request context parent} {
     response 200 [render_page $config edit.html.jinja $fields]
 }
 
-# The host can supply either a raw query string or decoded gateway parameters.
-proc ::ttrek::web::wiki::edit_selector {request} {
-    set query {}
-    if {[dict exists $request queryString] && [dict get $request queryString] ne {}} {
-        foreach pair [split [dict get $request queryString] &] {
-            set at [string first = $pair]
-            if {$at < 0} continue
-            set key [string range $pair 0 $at-1]
-            if {$key ni {sections section}} continue
-            if {[dict exists $query $key]} {fail 400 "Duplicate section selector"}
-            dict set query $key [decode [string range $pair $at+1 end] 1]
-        }
-    } elseif {[dict exists $request queryStringParameters]} {
-        set query [dict get $request queryStringParameters]
-    }
-    if {[dict exists $query section]} {
-        set key [dict get $query section]
-        if {[dict exists $query sections] || ![regexp {^[[:alnum:]_]+$} $key]} {fail 400 "Invalid section selector"}
-        return $key
-    }
-    if {[dict exists $query sections]} {
-        if {[dict get $query sections] ne "1"} {fail 400 "Expected sections=1"}
-        return *
-    }
-    return {}
-}
-
 # Edit a page and commit its attachment together with the revision.
 proc ::ttrek::web::wiki::edit {config request context path} {
     set authorize [dict get $config -authorize]
@@ -239,11 +203,10 @@ proc ::ttrek::web::wiki::edit {config request context path} {
     set action [expr {[dict get $request method] eq "POST" ? "save" : "edit"}]
     if {![authorized $config $request $context $action $path]} {fail 403 "editing is not authorized"}
     set store [dict get $config -store]
-    set selector [edit_selector $request]
     set item [load $store $path]
     if {[dict get $item item_type] ne "page"} {fail 400 "only pages can be edited"}
     if {$action eq "save"} {
-        set fields [form $request edit $item $selector [list {*}$csrf verify $request $context]]
+        set fields [form $request edit [list {*}$csrf verify $request $context]]
         render_markdown $config [dict get $fields markdown]
         db_transaction [dict get $store -connection] {
             save $store $path [dict get $fields title] [dict get $fields markdown] [dict get $fields revision]
@@ -269,12 +232,6 @@ proc ::ttrek::web::wiki::edit {config request context path} {
         markdown [dict get $item markdown] csrf $token revision [dict get $item revision] \
         cancel [url $config $path]]]
     set fields [dict merge $fields [editor_file_fields $config $request $context]]
-    if {$selector ne {}} {
-        set sections [section_fields [dict get $item markdown] $selector]
-        dict set fields structured {BOOL 1}
-        dict set fields sections [rows_field $sections]
-        dict set fields full_edit_url [list S [authorized_edit_url $config $request $context $path]]
-    }
     if {[dict get $config -files] ne {}} {
         dict set fields attachments [attachment_rows [dict get $config -files] $path]
     }

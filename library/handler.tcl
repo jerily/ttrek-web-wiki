@@ -9,13 +9,7 @@ proc ::ttrek::web::wiki::safe_interp_wiki {prefix member services operation inst
             set page [lindex $args 1]
             if {![string is integer -strict $page] || $page < 1 || $page > 10000} {throw {TTREK DATA 422} "Invalid folder page."}
         }
-        get {if {[llength $args] != 1} {throw {TTREK DATA 422} "Expected a content path."}}
-        get_edit_url {
-            if {[llength $args] != 1 && !([llength $args] == 2 && [lindex $args 1] eq "-sections")
-                && !([llength $args] == 3 && [lindex $args 1] eq "-section" && [regexp {^[[:alnum:]_]+$} [lindex $args 2]])} {
-                throw {TTREK DATA 422} "Expected path ?-sections | -section key?."
-            }
-        }
+        get - get_edit_url {if {[llength $args] != 1} {throw {TTREK DATA 422} "Expected a content path."}}
         create - edit {
             if {$member eq {}} {throw {TTREK DATA 403} "Sign in to edit content."}
             if {[llength $args] != 2} {throw {TTREK DATA 422} "Expected a path and editor fields."}
@@ -43,13 +37,6 @@ proc ::ttrek::web::wiki::member_wiki {config request context writable operation 
                 set path [canonical_path [lindex $args 0]]
                 set url [authorized_edit_url $config $request $context $path]
                 if {$url eq {} || [widget_item $config $path] eq {}} {return {}}
-                switch -- [lindex $args 1] {
-                    -sections {append url ?sections=1}
-                    -section {
-                        package require http
-                        append url ?[::http::formatQuery section [lindex $args 2]]
-                    }
-                }
                 return $url
             }
             create - edit {
@@ -60,7 +47,7 @@ proc ::ttrek::web::wiki::member_wiki {config request context writable operation 
                 if {$operation eq "create"} {
                     set result [new $config $request $context $path]
                 } else {
-                    set result [edit $config [dict remove $request queryString queryStringParameters] $context $path]
+                    set result [edit $config $request $context $path]
                 }
                 return [dict get $result headers location]
             }
@@ -85,4 +72,4 @@ proc ::ttrek::web::wiki::safe_interp_wiki_sample {prefix writable operation args
         }
     }
 }
-package provide ttrek-web-wiki::handler 1.1
+package provide ttrek-web-wiki::handler 1.2

@@ -803,7 +803,6 @@
     controls.image.setAttribute("aria-haspopup", "dialog");
     controls.source.classList.add("markdown-editor__mode-button");
     const headingSelect = createHeadingSelect();
-    if (textarea.hasAttribute("data-section-editor")) headingSelect.hidden = true;
     const tableActions = document.createElement("select");
     tableActions.className = "markdown-editor__select";
     tableActions.setAttribute("aria-label", "Table actions");

@@ -33,11 +33,7 @@
         "template": "view-item.html.jinja",
         "properties": {"path": {"type": "string"}},
         "prepare": ["::ttrek::web::wiki::view_item", {"bind": "config"}]
-      },
-      "page_maker": {
-        "template": "page-maker.html.jinja",
-        "properties": {"path": {"type": "string"}, "template": {"type": "string"}},
-        "prepare": ["::ttrek::web::wiki::page_maker", {"bind": "config"}]
+
       }
     }
   },

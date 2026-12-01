@@ -6,19 +6,9 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if not creating %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
   {% if creating %}<label>URL slug<input name="slug" placeholder="school" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="1023" required></label>{% endif %}
-  {% if structured %}
-  <p><a href="{{ full_edit_url }}">Edit the full page</a> to change its title or headings.</p>
-  {% if not sections %}<p>This page has no headings yet.</p>{% endif %}
-  {% for section in sections %}
-  <label for="{{ section.name }}">{{ section.label }}</label>
-  <textarea id="{{ section.name }}" name="{{ section.name }}" rows="8" data-section-editor{% if editing %} data-markdown-editor{% endif %}>
-{{ section.body }}</textarea>
-  {% endfor %}
-  {% else %}
   <label>Title<input name="title" value="{{ item_title }}" maxlength="300" required></label>
   <label for="markdown">Content</label>
   <textarea id="markdown" name="markdown" rows="20"{% if editing %} data-markdown-editor{% endif %}>{{ markdown }}</textarea>
-  {% endif %}
   {% if image_picker %}
   {{ image_picker|safe }}
   <p data-image-feedback tabindex="-1" role="alert" hidden>An image in the text is no longer selected as an attachment. Keep the attachment or remove the image from the text before publishing.</p>

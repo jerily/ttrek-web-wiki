@@ -30,7 +30,6 @@ routes. Destroy the router to release registrations; there is no unmount API.
 | `-authorize` | Command prefix required with `-csrf` to enable editing |
 | `-csrf` | Command prefix required with `-authorize` |
 | `-navigation` | List of `{label /local-path}` links |
-| `-widget-templates` | Dictionary of trusted template names and Jinja sources available to `wiki/page_maker`, including any partials they use |
 | `-config` | Dict with optional `master_template`, `templates`, and boolean `wiki_allow_create` (default `false`), and boolean `wiki_show_revisions` (default `true`) |
 
 Set `-config {wiki_show_revisions false}` to hide revision history on this mount’s page views. Edits still record revisions and check the expected revision when saving.
@@ -153,7 +152,7 @@ set plan [widget collect {wiki/view_item {path guides/start-here} intro}]
 return [render guide.jinja {} -widgets $plan]
 ```
 
-Each placement renders the page content and adds an edit link when the mount authorizes the current request to edit that path. The link opens the mounted editor for that page.
+Each placement renders the page content and adds an edit link when the mount authorizes the current request to edit that path. The link opens the title and complete Markdown document for editing. A handler can obtain the same link with `wiki get_edit_url instance path`.
 
 ```jinja
 {% include "widgets.jinja" %}
@@ -169,17 +168,6 @@ The widget lists every active immediate child, with folders first and titles
 in alphabetical order within each group. Folder labels end in a slash.
 Links use the wiki's mount prefix. A missing, inactive or empty folder, or a
 path pointing to a page, produces no links.
-
-## Lay out the sections of one page
-
-Select `{wiki/page_maker {path /visit template venue.jinja} venue}` and place `{{ widget("venue") }}` in the host template. Hosted apps supply `templates/venue.jinja`. A native mount supplies the same name and source in `-widget-templates`.
-
-```jinja
-<aside>{{ widget_data.opening_hours | safe }}</aside>
-<section>{{ widget_data.schedule | safe }}</section>
-```
-
-Each Markdown heading starts a section. For example, `## Opening Hours` becomes `opening_hours`. Section fields contain the mount-rendered HTML after the heading and before the next heading. Duplicate normalized headings append to the same field. The template supplies its own headings, classes and CSS. Folders and missing or inactive pages yield an empty fragment.
 
 ## Files in the editor
 

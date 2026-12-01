@@ -10,19 +10,9 @@ Returns up to 20 child entries with `path`, `title`, `item_type` and `revision`.
 
 Returns the active item’s `path`, `parent_path`, `item_type`, `title`, `markdown`, `revision` and `updated_at`. Unknown instances and missing content raise 404.
 
-## wiki get_edit_url instance path ?-sections | -section key?
+## wiki get_edit_url instance path
 
-Call this from a GET handler to link to the mounted editor for an existing wiki page. Use `default` for an unnamed mount. The command returns a local URL using the selected mount’s prefix, or an empty string if the page is missing, is a folder, or the current visitor lacks edit permission. Render the link only when the URL is nonempty.
-
-| Call | What the editor can change |
-| --- | --- |
-| `wiki get_edit_url guide /visit` | The title and complete Markdown document, including its outline. |
-| `wiki get_edit_url guide /visit -sections` | All section bodies in document order, with a labeled editor under each original heading. |
-| `wiki get_edit_url guide /visit -section opening_hours` | Only the body under the heading with the key `opening_hours`. |
-
-For a mount named `guide` at `/handbook`, the last call returns `/handbook/_edit/visit?section=opening_hours` for an authorized editor. The all-sections URL ends in `?sections=1`. Both forms keep the headings, page title, preamble, and unselected bodies in place. Publishing checks the page revision and CSRF token. If another editor saved first, reload before reapplying the change. Use **Edit the full page** to add or rename headings, or to edit a page with no headings.
-
-Use the same normalized key as the page layout. The single-section route returns 404 for a missing key and 409 when several headings share it. The all-sections form lets you edit each occurrence separately.
+Returns a local URL for editing the title and complete Markdown document of an existing page. For example, `wiki get_edit_url guide /visit` returns `/handbook/_edit/visit` when the `guide` instance is mounted at `/handbook` and the visitor may edit the page. A folder, missing page or visitor without edit permission yields an empty string. Show the link only when the result is nonempty.
 
 ## wiki create instance parent fields
 
