@@ -36,7 +36,7 @@
 Install from the private ttrek registry:
 
 ```sh
-ttrek install -y ttrek-web-wiki@2.1.0
+ttrek install -y ttrek-web-wiki@2.2.0
 ```
 
 | Dependency | Tcl package |
@@ -59,7 +59,7 @@ cmake -S . -B build -DTCLSH=tclsh9.1
 cmake --install build --prefix "$PWD/stage"
 ```
 
-The result is `stage/lib/ttrek-web-wiki2.1.0`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
+The result is `stage/lib/ttrek-web-wiki2.2.0`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
 
 ## Usage
 

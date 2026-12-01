@@ -137,6 +137,71 @@ test widget-section-edit {only editors see the edit link for each existing page 
         [widget_body $mount /missing {user editor}] [widget_body $mount /guides {user editor}]
 } -cleanup cleanup_wiki -result {1 1 0 0 {} {}}
 
+test structured-edit-url {read-only command respects the mount and access in every edit mode} -setup setup_wiki -body {
+    package require ttrek-web-wiki::handler
+    set mount [mount_editor /guide]
+    set result {}
+    foreach role {editor reader} {
+        set service [list ::ttrek::web::wiki::member_wiki $mount {method GET} [dict create user $role] false]
+        foreach args {{/welcome} {/welcome -sections} {/welcome -section opening_hours} {/missing}} {
+            lappend result [::ttrek::web::wiki::safe_interp_wiki /guide $role [dict create guide $service] get_edit_url guide {*}$args]
+        }
+    }
+    return $result
+} -cleanup cleanup_wiki -result {/guide/_edit/welcome /guide/_edit/welcome?sections=1 /guide/_edit/welcome?section=opening_hours {} {} {} {} {}}
+
+test structured-edit {edit one body or all bodies without changing the source headings or preamble} -setup setup_wiki -body {
+    mount_editor
+    set original {Preamble.
+## **Opening** Hours!
+Eight to six.
+
+Travel
+------
+Take the bus.
+```
+# Code
+```
+> ## Quote}
+    ::ttrek::web::wiki::save $store /welcome Visit $original 1
+    set get {method GET path /wiki/_edit/welcome queryString section=opening_hours}
+    set post [dict replace $get method POST headers {content-type application/x-www-form-urlencoded} \
+        body {revision=2&csrf=test-token&section_1=Nine+to+five.%0D%0A%0D%0A}]
+    set one [dict get [$router dispatch $get {user editor}] body]
+    set all [dict get [$router dispatch [dict replace $get queryString sections=1] {user editor}] body]
+    set result [list [regexp {<label for="section_1">Opening Hours!</label>} $one] \
+        [regexp {<textarea[^>]+name="section_2"} $one] [regexp {<textarea[^>]+name="section_2"} $all] \
+        [regexp {name="markdown"|name="section_3"} $all]]
+    foreach request [list [dict replace $post body {revision=2&csrf=no&section_1=X}] \
+        [dict replace $post body {revision=2&csrf=test-token&section_1=X&section_2=X}] $post $post] {
+        lappend result [dict get [$router dispatch $request {user editor}] statusCode]
+    }
+    set edited [dict get [::ttrek::web::wiki::load $store /welcome] markdown]
+    lappend result [expr {$edited eq [string map {{Eight to six.} {Nine to five.}} $original]}]
+    set post [dict replace $post queryString sections=1 body {revision=3&csrf=test-token&section_1=Morning&section_2=Walk}]
+    lappend result [dict get [$router dispatch $post {user editor}] statusCode] \
+        [dict get [::ttrek::web::wiki::load $store /welcome] markdown]
+} -cleanup cleanup_wiki -result {1 0 1 0 403 400 303 409 1 303 {Preamble.
+## **Opening** Hours!
+Morning
+
+Travel
+------
+Walk}}
+
+test section-selection {ambiguous or missing keys never target a different section} -body {
+    set md "## CAFÉ!
+A
+### Café
+B"
+    set out {}
+    foreach key {café other} {
+        catch {::ttrek::web::wiki::section_fields $md $key} msg opts
+        lappend out [dict get $opts -errorcode]
+    }
+    lappend out [lmap s [::ttrek::web::wiki::section_fields $md *] {dict get $s key}]
+} -result {{WEB WIKI 409} {WEB WIKI 404} {café café}}
+
 proc post_edit {{body {title=Welcome&markdown=%23+Updated&revision=1&csrf=test-token}}} {
     $::router dispatch [dict create method POST path /wiki/_edit/welcome \
         headers {Content-Type application/x-www-form-urlencoded} body $body] {user editor}

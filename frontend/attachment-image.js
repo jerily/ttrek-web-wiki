@@ -106,8 +106,8 @@ export function setupAttachmentImages(form, editor, images, changed) {
     if (surface.hidden) return;
     const missing = editor.read(() => $nodesOfType(AttachmentImageNode).some(node =>
       !images.has(node.getTextContent().match(imageSyntax)?.[2])));
-    feedback.hidden = !missing;
     if (missing) {
+      feedback.hidden = false;
       event.preventDefault();
       feedback.focus();
     }

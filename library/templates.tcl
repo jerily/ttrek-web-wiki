@@ -51,7 +51,7 @@ proc ::ttrek::web::wiki::page_sections {html} {
         set sections {}
         set headings [$document selectNodes {//*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][not(ancestor::blockquote or ancestor::li)]}]
         foreach heading $headings {
-            set key [string trim [regsub -all {[^[:alnum:]]+} [string tolower [$heading asText]] _] _]
+            set key [heading_key [$heading asText]]
             if {$key eq {}} continue
             set body {}
             for {set node [$heading nextSibling]} {$node ne {}} {set node [$node nextSibling]} {
