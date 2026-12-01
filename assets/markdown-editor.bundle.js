@@ -358,8 +358,8 @@
       if (surface.hidden) return;
       const missing = editor.read(() => ss(AttachmentImageNode).some(node =>
         !images.has(node.getTextContent().match(imageSyntax)?.[2])));
-      feedback.hidden = !missing;
       if (missing) {
+        feedback.hidden = false;
         event.preventDefault();
         feedback.focus();
       }
@@ -803,6 +803,7 @@
     controls.image.setAttribute("aria-haspopup", "dialog");
     controls.source.classList.add("markdown-editor__mode-button");
     const headingSelect = createHeadingSelect();
+    if (textarea.hasAttribute("data-section-editor")) headingSelect.hidden = true;
     const tableActions = document.createElement("select");
     tableActions.className = "markdown-editor__select";
     tableActions.setAttribute("aria-label", "Table actions");
@@ -843,7 +844,7 @@
     const editorSurface = document.createElement("div");
     editorSurface.className = "markdown-editor__surface";
     editorSurface.contentEditable = "true";
-    editorSurface.setAttribute("aria-label", "Markdown editor");
+    editorSurface.setAttribute("aria-label", textarea.labels?.[0]?.textContent || "Markdown editor");
     editorSurface.setAttribute("spellcheck", "true");
 
     textarea.classList.add("markdown-editor__textarea");
