@@ -56,6 +56,42 @@ test widget-path {the item must be a canonical wiki path} -setup setup_wiki -bod
     }
 } -cleanup cleanup_wiki -result {}
 
+test widget-page-maker {the chosen layout places rendered heading bodies from the active item} -setup setup_wiki -body {
+    set layouts [dict create visit.jinja {<style>.visit{display:grid}</style><main class="visit">{% include "hours.jinja" %}<aside>{{ widget_data.schedule|safe }}</aside></main>} \
+        hours.jinja {<section>{{ widget_data.opening_hours|safe }}</section>}]
+    set mount [::ttrek::web::wiki::mount $router -store $store -widget-templates $layouts]
+    ::ttrek::web::wiki::save $store /welcome Visit {Intro before the headings.
+
+## Schedule
+Catch the [bus][route].
+
+**Opening** Hours
+-----------------
+Open **daily**.
+
+```
+# A code sample
+```
+
+> # A quotation
+
+<script>omitted()</script>
+
+## Opening-hours!
+Closed on Mondays.
+
+[route]: /bus} 1
+    set slots {}
+    foreach path {welcome /guides /missing} {
+        set data [::ttrek::web::wiki::page_maker $mount [dict create path $path template visit.jinja] {} {}]
+        dict set slots $path [lindex [dict get $data html] 1]
+    }
+    set html [dict get $slots welcome]
+    list [string match {*<style>.visit*<section>*<strong>daily</strong>*<pre><code># A code sample*<blockquote>*<h1>A quotation</h1>*Closed on Mondays.*</section><aside>*<a href="/bus">bus</a>*</aside>*} $html] \
+        [regexp {Intro before|omitted\(\)|<h2>} $html] [dict get $slots /guides] [dict get $slots /missing] \
+        [catch {::ttrek::web::wiki::page_maker $mount {path welcome template ../outside.jinja} {} {}}]
+} -cleanup cleanup_wiki -result {1 0 {} {} 1}
+
 test widget-folder {links are scoped to the active folder and domain and use the wiki mount} -setup setup_wiki -body {
     file mkdir [file join $sourceDir Guides Travel]
     write_source Guides/Travel/Packing.md {# Packing}
