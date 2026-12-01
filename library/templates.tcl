@@ -89,6 +89,7 @@ proc ::ttrek::web::wiki::render_page {config name fields {extraTemplates {}}} {
         set context [dict merge $context [dict get $config -template_context]]
     }
     # Extra templates come from the trusted host, never a request or content row.
+    set context [::ttrek::web::core::layout_fields $context [dict getdef $config -layout-context {}]]
     set available [page_templates $config $extraTemplates]
     ::jinja2::render [dict get $available $name] \
         [::tjson::typed_to_json [list M $context]] -templates $available -path $name

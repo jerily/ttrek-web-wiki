@@ -58,7 +58,7 @@ cmake -S . -B build -DTCLSH=tclsh9.1
 cmake --install build --prefix "$PWD/stage"
 ```
 
-The result is `stage/lib/ttrek-web-wiki3.0.0`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
+The result is `stage/lib/ttrek-web-wiki3.0.1`. Add `stage/lib` and dependency package locations to `TCLLIBPATH`. CMake uses `LANGUAGES NONE`; Node is unnecessary for installation or runtime. CTest needs the runtime dependencies on the Tcl search path.
 
 ## Usage
 

@@ -1,9 +1,9 @@
 {
   "name": "ttrek-web-wiki",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "scripts": {},
   "dependencies": {
-    "ttrek-web-core": "^0.2.7",
+    "ttrek-web-core": "^0.2.10",
     "tcl": ">=8.6.0,<10.0.0",
     "tpersist": "^0.1.14",
     "tpathexp": "^1.2.0",
