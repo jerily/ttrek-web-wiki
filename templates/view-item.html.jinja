@@ -1,0 +1,1 @@
+{% include "widgets.jinja" %}{{ markdown_html | safe }}{% if edit_url %}<a href="{{ edit_url }}">{{ widget("wiki_ui:edit_title") | replace("%title%", title | e) }}</a>{% endif %}

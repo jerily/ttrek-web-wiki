@@ -1,0 +1,20 @@
+{% include "widgets.jinja" %}<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ ttrek_cdn['ttrek-web-wiki/assets/style.css'] or assets ~ '/style.css' }}">
+  {% include "page-assets.jinja" %}
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ home }}">{{ brand }}</a>
+    <nav aria-label="{{ widget("wiki_ui:site") }}">
+      {% for link in navigation %}<a href="{{ link.href }}">{{ link.label }}</a>{% endfor %}
+    </nav>
+  </header>
+  <main>{% block body %}{% endblock %}</main>
+  <footer>{{ widget("wiki_ui:published_with_jerily") }}{% include "i18n-edit.jinja" %}</footer>
+</body>
+</html>

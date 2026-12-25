@@ -1,0 +1,12 @@
+{% extends 'layout-page.html.jinja' %}
+{% block body %}{% include "widgets.jinja" %}
+<h1>{{ title }}</h1>
+{% if show_edit_controls and create_url %}<a class="button" href="{{ create_url }}">{{ widget("wiki_ui:new_page") }}</a>{% endif %}
+<div class="cards">
+  {% for entry in entries %}
+    {% include 'card.html.jinja' %}
+  {% else %}
+    <p>{{ widget("wiki_ui:no_published_content_yet") }}</p>
+  {% endfor %}
+</div>
+{% endblock %}

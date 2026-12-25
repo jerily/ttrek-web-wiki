@@ -1,0 +1,7 @@
+{% if entries %}
+<ul>
+{% for entry in entries %}
+  <li><a href="{{ entry.url }}">{{ entry.title }}{% if entry.kind == "folder" %}/{% endif %}</a></li>
+{% endfor %}
+</ul>
+{% endif %}

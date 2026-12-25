@@ -1,0 +1,9 @@
+{
+  "format": "ttrek-package-migration/1",
+  "package": "ttrek-web-wiki",
+  "from": "5.0.0",
+  "to": "5.1.0",
+  "summary": "Wiki pages can now require sign-in for reading.",
+  "access": "Wiki reading is public by default. A linked library shares all imports with the same readers. Editing permissions stay the same.",
+  "operations": []
+}

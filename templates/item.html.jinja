@@ -1,0 +1,26 @@
+{% extends 'layout-page.html.jinja' %}
+{% block body %}{% include "widgets.jinja" %}
+<div class="actions">
+  <a href="{{ parent }}">{{ widget("wiki_ui:browse") }}</a>
+  {% if show_edit_controls and edit_url %}<a class="button" href="{{ edit_url }}">{{ widget("wiki_ui:edit") }}</a>{% endif %}
+  {% if show_edit_controls and create_url %}<a class="button" href="{{ create_url }}">{{ widget("wiki_ui:new_page") }}</a>{% endif %}
+</div>
+{% if date %}<p class="eyebrow">{{ date }}</p>{% endif %}
+{# Only safe-mode cmark output is marked safe; metadata keeps automatic escaping. #}
+<article aria-label="{{ title }}">
+  <h1>{{ title }}</h1>
+  {% if attachments %}
+  <details class="item-attachments">
+    <summary>{{ widget("wiki_ui:attachments_attachments") | replace("%attachments%", attachments|length | e) }}</summary>
+    <ul>{% for file in attachments %}<li><a href="{{ file.url }}">{{ file.name }}</a></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {{ markdown_html|safe }}
+</article>
+{% if revisions %}
+<details>
+  <summary>{{ widget("wiki_ui:revision_history") }}</summary>
+  <ol>{% for revision in revisions %}<li>{{ widget("wiki_ui:revision_number_created_at") | replace("%number%", revision.number | e) | replace("%created_at%", revision.created_at | e) }}</li>{% endfor %}</ol>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends 'layout-page.html.jinja' %}
+{% block body %}{% include "widgets.jinja" %}
+<h1>{{ title }}</h1>
+<p>{{ widget("wiki_ui:save_publishes_a_new_revision_the_source_directory_is") }}</p>
+<form method="post">
+  {% if editing %}<span hidden data-editor-copy
+    data-add_column_after="{{ widget('wiki_ui:add_column_after') }}"
+    data-add_row_below="{{ widget('wiki_ui:add_row_below') }}"
+    data-align_column_left="{{ widget('wiki_ui:align_column_left') }}"
+    data-align_column_right="{{ widget('wiki_ui:align_column_right') }}"
+    data-block_style="{{ widget('wiki_ui:block_style') }}"
+    data-bold="{{ widget('wiki_ui:bold') }}"
+    data-center_column="{{ widget('wiki_ui:center_column') }}"
+    data-create_or_edit_link="{{ widget('wiki_ui:create_or_edit_link') }}"
+    data-delete_column="{{ widget('wiki_ui:delete_column') }}"
+    data-delete_row="{{ widget('wiki_ui:delete_row') }}"
+    data-delete_table="{{ widget('wiki_ui:delete_table') }}"
+    data-edit_markdown_source="{{ widget('wiki_ui:edit_markdown_source') }}"
+    data-edit_this_document_in_markdown_source_to_preserve_its="{{ widget('wiki_ui:edit_this_document_in_markdown_source_to_preserve_its') }}"
+    data-heading_1="{{ widget('wiki_ui:heading_1') }}"
+    data-heading_2="{{ widget('wiki_ui:heading_2') }}"
+    data-heading_3="{{ widget('wiki_ui:heading_3') }}"
+    data-image="{{ widget('wiki_ui:image') }}"
+    data-insert_image="{{ widget('wiki_ui:insert_image') }}"
+    data-insert_table="{{ widget('wiki_ui:insert_table') }}"
+    data-italic="{{ widget('wiki_ui:italic') }}"
+    data-link="{{ widget('wiki_ui:link') }}"
+    data-link_text="{{ widget('wiki_ui:link_text') }}"
+    data-markdown="{{ widget('wiki_ui:markdown') }}"
+    data-markdown_editor="{{ widget('wiki_ui:markdown_editor') }}"
+    data-markdown_editor_controls="{{ widget('wiki_ui:markdown_editor_controls') }}"
+    data-normal="{{ widget('wiki_ui:normal') }}"
+    data-ordered_list="{{ widget('wiki_ui:ordered_list') }}"
+    data-preview="{{ widget('wiki_ui:preview') }}"
+    data-quote="{{ widget('wiki_ui:quote') }}"
+    data-redo="{{ widget('wiki_ui:redo') }}"
+    data-reset_column_alignment="{{ widget('wiki_ui:reset_column_alignment') }}"
+    data-return_to_rich_editor="{{ widget('wiki_ui:return_to_rich_editor') }}"
+    data-table="{{ widget('wiki_ui:table') }}"
+    data-table_actions="{{ widget('wiki_ui:table_actions') }}"
+    data-undo="{{ widget('wiki_ui:undo') }}"
+    data-unordered_list="{{ widget('wiki_ui:unordered_list') }}"
+    data-url="{{ widget('wiki_ui:url') }}"></span>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if not creating %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+  {% if creating %}<label>{{ widget("wiki_ui:url_slug") }}<input name="slug" placeholder="{{ widget("wiki_ui:school") }}" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="1023" required></label>{% endif %}
+  <label>{{ widget("wiki_ui:title") }}<input name="title" value="{{ item_title }}" maxlength="300" required></label>
+  <label for="markdown">{{ widget("wiki_ui:content") }}</label>
+  <textarea id="markdown" name="markdown" rows="20"{% if editing %} data-markdown-editor{% endif %}>{{ markdown }}</textarea>
+  {% if widget("image_picker") %}
+  {{ widget("image_picker") }}
+  <p data-image-feedback tabindex="-1" role="alert" hidden>{{ widget("wiki_ui:an_image_in_the_text_is_no_longer_selected") }}</p>
+  {% endif %}
+  {% if widget("attachment_picker") %}{{ widget("attachment_picker") }}{% endif %}
+  {% if attachments %}
+  <fieldset class="saved-attachments">
+    <legend>{{ widget("wiki_ui:current_attachments") }}</legend>
+    <ul>
+      {% for file in attachments %}
+      <li data-attached-file data-id="{{ file.id }}" data-url="{{ file.url }}" data-filename="{{ file.name }}" data-mime="{{ file.mime }}">
+        <a href="{{ file.url }}">{{ file.name }}</a>
+        <label><input type="radio" name="remove_attachment" value="{{ file.id }}" aria-label="{{ widget("wiki_ui:remove_name_on_save") | replace("%name%", file.name | e) }}">{{ widget("wiki_ui:remove") }}</label>
+      </li>
+      {% endfor %}
+    </ul>
+    <label><input type="radio" name="remove_attachment" value="" checked>{{ widget("wiki_ui:keep_all_attachments") }}<span class="undo-removal"> {{ widget("wiki_ui:undo_removal") }}</span></label>
+  </fieldset>
+  {% endif %}
+  <div class="actions"><button type="submit">{% if creating %}{{ widget("wiki_ui:publish_page") }}{% else %}{{ widget("wiki_ui:publish_revision") }}{% endif %}</button><a href="{{ cancel }}">{{ widget("wiki_ui:cancel") }}</a></div>
+</form>
+{% endblock %}

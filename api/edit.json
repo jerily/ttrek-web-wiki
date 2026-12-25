@@ -1,0 +1,42 @@
+{
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/x-www-form-urlencoded": {
+        "schema": {
+          "type": "object",
+          "required": [
+            "title",
+            "markdown",
+            "csrf",
+            "revision"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "markdown": {
+              "type": "string"
+            },
+            "csrf": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "attachment": {
+              "type": "string",
+              "pattern": "^(file_[0-9A-Za-z]{27}(,file_[0-9A-Za-z]{27}){0,15})?$",
+              "maxLength": 527
+            },
+            "remove_attachment": {
+              "type": "string",
+              "pattern": "^(file_[0-9A-Za-z]{27})?$",
+              "maxLength": 32
+            }
+          }
+        }
+      }
+    }
+  }
+}

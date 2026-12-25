@@ -1,0 +1,746 @@
+package require tcltest
+namespace import ::tcltest::*
+package require ttrek-web-wiki
+
+::tcltest::test migration-history {validate the package migration chain} -body {
+    set dir [file join [file dirname [file dirname [file normalize [info script]]]] sql migrations]
+    set result {}
+    foreach file [lsort [glob -directory $dir *.json]] {
+        set fd [open $file]
+        try {set step [::tjson::json_to_simple [read $fd]]} finally {close $fd}
+        if {[dict get $step package] ne "ttrek-web-wiki" ||
+            [file tail $file] ne "[dict get $step from]--[dict get $step to].json"} {error "Invalid migration"}
+        lappend result [dict get $step from] [dict get $step to] [llength [dict get $step operations]]
+    }
+    set result
+} -result {5.0.0 5.1.0 0}
+
+proc write_source {name text} {
+    set channel [open [file join $::sourceDir $name] w]
+    try {fconfigure $channel -encoding utf-8; puts -nonewline $channel $text} finally {close $channel}
+}
+proc setup_wiki {} {
+    set ::sourceDir [makeDirectory wiki-source]
+    file mkdir [file join $::sourceDir Guides]
+    write_source Welcome.md "# Welcome\n\nHello world.\n"
+    write_source Guides/Start.md "# Start Here\n\n| A | B |\n| - | - |\n| 1 | 2 |\n"
+    set ::db [::tpersist::db_connect -database :memory: -autobegin 0]
+    ::ttrek::web::wiki::initdb $::db
+    set ::store [::ttrek::web::wiki::create -connection $::db -domain example.test]
+    ::ttrek::web::wiki::sync $::store $::sourceDir
+    set ::router [::tpathexp::router]
+}
+proc cleanup_wiki {} {
+    $::router destroy
+    ::tpersist::db_disconnect $::db
+    removeDirectory $::sourceDir
+}
+
+proc widget_body {mount path {context {}}} {
+    set data [::ttrek::web::wiki::view_item $mount [dict create path $path] {method GET} $context]
+    set partial [dict get [::ttrek::web::wiki::page_templates $mount] view-item.html.jinja]
+    ::jinja2::render $partial [::tjson::typed_to_json [list M $data]] -templates [::ttrek::web::core::widget_templates]
+}
+
+test widget-view-item {embed precisely this mount's current Markdown, including its headings} -setup setup_wiki -body {
+    set mount [dict get [::ttrek::web::wiki::mount $router [dict create prefix /handbook options [dict create -store $store]]] service]
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    ::ttrek::web::wiki::sync $other $sourceDir
+    set md "## Packing\n\nBring **tea** & cups.\n"
+    ::ttrek::web::wiki::save $store /guides/start Packing $md 1
+    set expected [::ttrek::web::wiki::render_markdown $mount $md]
+    set relative [widget_body $mount guides/start]
+    set rooted [widget_body $mount /guides/start]
+    set custom [dict replace $mount -render-markdown [list apply {{markdown} {
+        return "<figure>[::cmark_gfm::render_gfm_html $markdown]</figure>"
+    }}]]
+    set rendered [widget_body $custom guides/start]
+    file delete [file join $sourceDir Guides Start.md]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    list [expr {$relative eq $expected && $rooted eq $expected}] [expr {$rendered eq "<figure>$expected</figure>"}] \
+        [widget_body $mount guides/start] [widget_body $mount /guides] [widget_body $mount /missing]
+} -cleanup cleanup_wiki -result {1 1 {} {} {}}
+
+test widget-path {the item must be a canonical wiki path} -setup setup_wiki -body {
+    set mount [dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service]
+    foreach path {{} ../welcome //welcome https://example.org/wiki /guides%2Fstart-here} {
+        if {![catch {widget_body $mount $path} message options]} {error "accepted invalid wiki path"}
+        if {[dict get $options -errorcode] ne {WEB WIKI 400}} {error $message}
+    }
+} -cleanup cleanup_wiki -result {}
+
+test widget-folder {links are scoped to the active folder and domain and use the wiki mount} -setup setup_wiki -body {
+    file mkdir [file join $sourceDir Guides Travel]
+    write_source Guides/Travel/Packing.md {# Packing}
+    write_source Guides/Archive.md {# Archived}
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    ::ttrek::web::wiki::sync $other $sourceDir
+    ::ttrek::web::wiki::add $other /guides Foreign text
+    file delete [file join $sourceDir Guides Archive.md]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    ::ttrek::web::wiki::add $store /guides {Arts & crafts} text
+    set mount [dict get [::ttrek::web::wiki::mount $router [dict create prefix /handbook options [dict create -store $store]]] service]
+    set data [::ttrek::web::wiki::view_folder $mount {path guides} {} {}]
+    set json [::tjson::typed_to_json [list M $data]]
+    set partial [dict get [::ttrek::web::wiki::page_templates $mount] view-folder.html.jinja]
+    set html [::jinja2::render $partial $json -templates [::ttrek::web::core::widget_templates]]
+    set empty {}
+    foreach path {/missing /guides/start} {
+        set fields [::ttrek::web::wiki::view_folder $mount [dict create path $path] {} {}]
+        lappend empty [dict get $fields entries]
+    }
+    list [regexp -all {<a href=} $html] \
+        [string match {*href="/handbook/guides/travel">Travel/*href="/handbook/guides/arts-crafts">Arts &amp; crafts*href="/handbook/guides/start">Start Here*} $html] \
+        $empty
+} -cleanup cleanup_wiki -result {3 1 {{L {}} {L {}}}}
+proc allow_editor {request context action path} {
+    expr {[dict exists $context user] && [dict get $context user] eq "editor"}
+}
+proc csrf_editor {action request context token} {
+    if {$action eq "issue"} {return test-token}
+    expr {$token eq "test-token"}
+}
+proc mount_editor {{prefix /wiki}} {
+    dict get [::ttrek::web::wiki::mount $::router [dict create prefix $prefix options [dict create -store $::store \
+        -authorize ::allow_editor -csrf ::csrf_editor]]] service
+}
+test widget-page-edit {only editors see the edit link for each existing page at its own prefix} -setup setup_wiki -body {
+    set mount [mount_editor /handbook]
+    list [regexp {href="/handbook/_edit/welcome">Edit Welcome</a>} [widget_body $mount /welcome {user editor}]] \
+        [regexp {href="/handbook/_edit/guides/start">Edit Start Here</a>} [widget_body $mount guides/start {user editor}]] \
+        [string match {*_edit*} [widget_body $mount /welcome {user reader}]] \
+        [string match {*_edit*} [widget_body $mount /welcome]] \
+        [widget_body $mount /missing {user editor}] [widget_body $mount /guides {user editor}]
+} -cleanup cleanup_wiki -result {1 1 0 0 {} {}}
+
+test edit-url {full-page edit URLs respect the mount, page and visitor's permissions} -setup setup_wiki -body {
+    package require ttrek-web-wiki::handler
+    set mount [mount_editor /guide]
+    set result {}
+    foreach role {editor reader} {
+        set service [list ::ttrek::web::wiki::member_wiki $mount {method GET} [dict create user $role] false]
+        foreach path {/welcome /guides /missing} {
+            lappend result [::ttrek::web::wiki::safe_interp_wiki /guide $role [dict create guide $service] get_edit_url guide $path]
+        }
+    }
+    foreach args {{/welcome -sections} {/welcome -section introduction}} {
+        catch {::ttrek::web::wiki::safe_interp_wiki /guide editor [dict create guide $service] get_edit_url guide {*}$args} msg opts
+        lappend result [dict get $opts -errorcode]
+    }
+    return $result
+} -cleanup cleanup_wiki -result {/guide/_edit/welcome {} {} {} {} {} {TTREK DATA 422} {TTREK DATA 422}}
+
+proc post_edit {{body {title=Welcome&markdown=%23+Updated&revision=1&csrf=test-token}}} {
+    $::router dispatch [dict create method POST path /wiki/_edit/welcome \
+        headers {Content-Type application/x-www-form-urlencoded} body $body] {user editor}
+}
+
+test revisions-display {history visibility is local to the mount and saved revisions remain available} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome Welcome {Updated text} 1
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /portfolio options [dict create -store $store -config {wiki_show_revisions false}]]] service
+    set result {}
+    foreach prefix {/wiki /portfolio} {
+        set html [dict get [$router dispatch [dict create method GET path $prefix/welcome]] body]
+        lappend result [string match {*Updated text*} $html] [string match {*Revision history*} $html] [string match {*Revision 1 ·*} $html]
+    }
+    lappend result [llength [::ttrek::web::wiki::history $store /welcome]]
+} -cleanup cleanup_wiki -result {1 1 1 1 0 0 2}
+
+test revisions-invalid {reject invalid history visibility at mount time} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store -config {wiki_show_revisions maybe}]]] service
+} -cleanup cleanup_wiki -returnCodes error -result {wiki_show_revisions must be a boolean}
+
+test import-1 {directory creates folders, pages and GFM HTML} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    set result [$router dispatch {method GET path /wiki/guides/start}]
+    list [llength [::ttrek::web::wiki::children $store /]] [dict get $result statusCode] \
+        [string match *<table>* [dict get $result body]]
+} -cleanup cleanup_wiki -result {2 200 1}
+
+test import-2 {repeat imports do not create revisions} -setup setup_wiki -body {
+    ::ttrek::web::wiki::sync $store $sourceDir
+    llength [::ttrek::web::wiki::history $store /welcome]
+} -cleanup cleanup_wiki -result 1
+
+test import-3 {source changes append a revision} -setup setup_wiki -body {
+    write_source Welcome.md "# Welcome\n\nChanged"
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set history [::ttrek::web::wiki::history $store /welcome]
+    list [llength $history] [dict get [lindex $history 1] markdown]
+} -cleanup cleanup_wiki -result [list 2 "# Welcome\n\nHello world.\n"]
+
+test import-stable-path {heading changes preserve a previously published title-derived path} -setup setup_wiki -body {
+    ::ttrek::web::wiki::add $store / {Old Heading} Original
+    ::ttrek::web::wiki::execute $store [::ttrek::web::wiki::path_filter \
+        [::tpersist::db_values [::tpersist::db_update web_wiki_items] {source_path School.md source_markdown Original}] /old-heading]
+    write_source School.md "# New Heading"
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set item [::ttrek::web::wiki::load $store /old-heading]
+    list [dict get $item title] [llength [::ttrek::web::wiki::history $store /old-heading]]
+} -cleanup cleanup_wiki -result {{New Heading} 2}
+
+test import-4 {removal hides pages but keeps history; re-add reactivates} -setup setup_wiki -body {
+    file delete [file join $sourceDir Welcome.md]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    catch {::ttrek::web::wiki::load $store /welcome} message options
+    set missing [dict get $options -errorcode]
+    write_source Welcome.md "# Welcome\n\nHello world.\n"
+    set counts [::ttrek::web::wiki::sync $store $sourceDir]
+    list $missing [dict get $counts reactivated] [llength [::ttrek::web::wiki::history $store /welcome]]
+} -cleanup cleanup_wiki -result {{WEB WIKI 404} 1 1}
+
+test import-5 {missing source cannot deactivate existing rows} -setup setup_wiki -body {
+    catch {::ttrek::web::wiki::sync $store [file join $sourceDir missing]} message options
+    list [dict get $options -errorcode] [dict get [::ttrek::web::wiki::load $store /welcome] active]
+} -cleanup cleanup_wiki -result {{WEB WIKI 400} 1}
+
+test import-6 {URL collisions fail before changing the database} -setup setup_wiki -body {
+    write_source Welcome.markdown "# Other\n\nCollision"
+    catch {::ttrek::web::wiki::sync $store $sourceDir} message options
+    list [dict get $options -errorcode] [dict get [::ttrek::web::wiki::load $store /welcome] revision]
+} -cleanup cleanup_wiki -result {{WEB WIKI 409} 1}
+
+test import-7 {symlinks are not followed} -setup setup_wiki -body {
+    file link -symbolic [file join $sourceDir linked.md] [file join $sourceDir Welcome.md]
+    catch {::ttrek::web::wiki::sync $store $sourceDir} message options
+    dict get $options -errorcode
+} -cleanup cleanup_wiki -result {WEB WIKI 400}
+
+test import-8 {browser edits survive unchanged source import} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome Welcome {Edited in browser} 1
+    ::ttrek::web::wiki::sync $store $sourceDir
+    dict get [::ttrek::web::wiki::load $store /welcome] markdown
+} -cleanup cleanup_wiki -result {Edited in browser}
+
+test import-9 {changed source supersedes editor content with history retained} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome Welcome Browser 1
+    write_source Welcome.md "# Welcome\n\nSource update"
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set history [::ttrek::web::wiki::history $store /welcome]
+    list [llength $history] [dict get [lindex $history 1] markdown]
+} -cleanup cleanup_wiki -result {3 Browser}
+
+test import-10 {database-stage import failure rolls back earlier writes} -setup setup_wiki -body {
+    write_source New.md {# New}
+    file delete [file join $sourceDir Welcome.md]
+    file mkdir [file join $sourceDir Welcome]
+    catch {::ttrek::web::wiki::sync $store $sourceDir} message options
+    set conflict [dict get $options -errorcode]
+    catch {::ttrek::web::wiki::load $store /new} message options
+    list $conflict [dict get $options -errorcode] [dict get [::ttrek::web::wiki::load $store /welcome] active]
+} -cleanup cleanup_wiki -result {{WEB WIKI 409} {WEB WIKI 404} 1}
+
+test persistence-1 {an imported and edited page survives connection closure} -setup setup_wiki -body {
+    set filename [file join $sourceDir persistence.sqlite]
+    set disk [::tpersist::db_connect -database $filename -autobegin 0]
+    ::ttrek::web::wiki::initdb $disk
+    set persisted [::ttrek::web::wiki::create -connection $disk]
+    ::ttrek::web::wiki::sync $persisted $sourceDir
+    ::ttrek::web::wiki::save $persisted /welcome Welcome Durable 1
+    ::tpersist::db_disconnect $disk
+    set disk [::tpersist::db_connect -database $filename -autobegin 0]
+    try {
+        set persisted [::ttrek::web::wiki::create -connection $disk]
+        list [dict get [::ttrek::web::wiki::load $persisted /welcome] markdown] \
+            [llength [::ttrek::web::wiki::history $persisted /welcome]]
+    } finally {::tpersist::db_disconnect $disk}
+} -cleanup cleanup_wiki -result {Durable 2}
+
+test isolation-1 {same URL in another domain is independent} -setup setup_wiki -body {
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    ::ttrek::web::wiki::sync $other $sourceDir
+    ::ttrek::web::wiki::save $other /welcome Welcome Other 1
+    list [dict get [::ttrek::web::wiki::load $store /welcome] revision] \
+        [dict get [::ttrek::web::wiki::load $other /welcome] markdown]
+} -cleanup cleanup_wiki -result {1 Other}
+
+test edit-1 {edit requires authorization and issues escaped form with Lexical} -setup setup_wiki -body {
+    mount_editor
+    set denied [$router dispatch {method GET path /wiki/_edit/welcome}]
+    set allowed [$router dispatch {method GET path /wiki/_edit/welcome} {user editor}]
+    list [dict get $denied statusCode] [dict get $allowed statusCode] \
+        [expr {[string first [dict get [::ttrek::web::components::resolve markdown-editor] module] [dict get $allowed body]] >= 0}]
+} -cleanup cleanup_wiki -result {403 200 1}
+
+test edit-2 {valid form persists and redirects} -setup setup_wiki -body {
+    mount_editor
+    set result [post_edit]
+    list [dict get $result statusCode] [dict get $result headers location] \
+        [dict get [::ttrek::web::wiki::load $store /welcome] markdown]
+} -cleanup cleanup_wiki -result {303 /wiki/welcome {# Updated}}
+
+test edit-3 {stale revision cannot overwrite an edit} -setup setup_wiki -body {
+    mount_editor
+    post_edit
+    list [dict get [post_edit] statusCode] [llength [::ttrek::web::wiki::history $store /welcome]]
+} -cleanup cleanup_wiki -result {409 2}
+
+test edit-4 {invalid CSRF does not save} -setup setup_wiki -body {
+    mount_editor
+    set result [post_edit {title=x&markdown=x&revision=1&csrf=wrong}]
+    list [dict get $result statusCode] [dict get [::ttrek::web::wiki::load $store /welcome] revision]
+} -cleanup cleanup_wiki -result {403 1}
+
+test edit-5 {duplicate or missing form fields are rejected} -setup setup_wiki -body {
+    mount_editor
+    list [dict get [post_edit {title=x&title=y&markdown=x&revision=1&csrf=test-token}] statusCode] \
+        [dict get [post_edit {title=x&markdown=x&csrf=test-token}] statusCode]
+} -cleanup cleanup_wiki -result {400 400}
+
+test edit-full-document {edit forms and writes require the complete page} -setup setup_wiki -body {
+    mount_editor
+    set request {method GET path /wiki/_edit/welcome queryString sections=1}
+    set html [dict get [$router dispatch $request {user editor}] body]
+    set post [dict replace $request method POST headers {Content-Type application/x-www-form-urlencoded} \
+        body {revision=1&csrf=test-token&section_1=changed}]
+    list [regexp {name="title"} $html] [regexp {name="markdown"} $html] \
+        [dict get [$router dispatch $post {user editor}] statusCode] [dict get [::ttrek::web::wiki::load $store /welcome] revision]
+} -cleanup cleanup_wiki -result {1 1 400 1}
+
+test edit-6 {SQL and HTML metacharacters remain data} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome {'); DROP TABLE web_wiki_items; --} {</textarea><script>alert(1)</script>} 1
+    mount_editor
+    set result [$router dispatch {method GET path /wiki/_edit/welcome} {user editor}]
+    list [llength [::ttrek::web::wiki::children $store /]] \
+        [string match {*&lt;/textarea&gt;&lt;script&gt;*} [dict get $result body]]
+} -cleanup cleanup_wiki -result {2 1}
+
+test edit-7 {unchanged save does not add a revision} -setup setup_wiki -body {
+    set item [::ttrek::web::wiki::load $store /welcome]
+    ::ttrek::web::wiki::save $store /welcome [dict get $item title] [dict get $item markdown] 1
+    llength [::ttrek::web::wiki::history $store /welcome]
+} -cleanup cleanup_wiki -result 1
+
+test edit-8 {browser CRLF form submission does not create a spurious revision} -setup setup_wiki -body {
+    set item [::ttrek::web::wiki::load $store /welcome]
+    ::ttrek::web::wiki::save $store /welcome Welcome [string map [list \n \r\n] [dict get $item markdown]] 1
+    llength [::ttrek::web::wiki::history $store /welcome]
+} -cleanup cleanup_wiki -result 1
+
+test edit-9 {title-only edits update the visible heading without changing the URL or Markdown} -setup setup_wiki -body {
+    mount_editor
+    set original [::ttrek::web::wiki::load $store /welcome]
+    set result [post_edit {title=Renamed+%26+%3Ctitle%3E&markdown=%23+Welcome%0A%0AHello+world.%0A&revision=1&csrf=test-token}]
+    set item [::ttrek::web::wiki::load $store /welcome]
+    set body [dict get [$router dispatch {method GET path /wiki/welcome}] body]
+    set index [dict get [$router dispatch {method GET path /wiki}] body]
+    list [dict get $result statusCode] [dict get $result headers location] \
+        [dict get $item path] [dict get $item title] [dict get $item revision] \
+        [expr {[dict get $item markdown] eq [dict get $original markdown]}] \
+        [string match {*<h1>Renamed &amp; &lt;title&gt;</h1>*} $body] \
+        [string match {*<h1>Welcome</h1>*} $body] \
+        [string match {*<p>Hello world.</p>*} $body] \
+        [string match {*href="/wiki/welcome"*<h2>Renamed &amp; &lt;title&gt;</h2>*} $index]
+} -cleanup cleanup_wiki -result {303 /wiki/welcome /welcome {Renamed & <title>} 2 1 1 0 1 1}
+
+test routes-1 {nested mount, root mount, HEAD and method handling} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /help/docs options [dict create -store $store]]] service
+    set other [::tpathexp::router]
+    dict get [::ttrek::web::wiki::mount $other [dict create prefix / options [dict create -store $store]]] service
+    try {
+        list [dict get [$router dispatch {method GET path /help/docs/welcome}] statusCode] \
+            [dict get [$router dispatch {method HEAD path /help/docs/welcome}] body] \
+            [dict get [$router dispatch {method POST path /help/docs/welcome}] statusCode] \
+            [dict get [$other dispatch {method GET path /welcome}] statusCode]
+    } finally {$other destroy}
+} -cleanup cleanup_wiki -result {200 {} 405 200}
+
+test routes-2 {editing disabled by default} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    dict get [$router dispatch {method GET path /wiki/_edit/welcome}] statusCode
+} -cleanup cleanup_wiki -result 404
+
+test routes-3 {assets are allowlisted and traversal rejected} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    set results {}
+    foreach path {/wiki/_assets/style.css /wiki/_assets/nope /wiki/%2e%2e /wiki/guides%2fstart-here /wiki/%ZZ /wiki/%ff} {
+        lappend results [dict get [$router dispatch [dict create method GET path $path]] statusCode]
+    }
+    set results
+} -cleanup cleanup_wiki -result {200 404 400 400 400 400}
+
+test routes-4 {mount rejects partial editor policy and occupied prefixes} -setup setup_wiki -body {
+    set partial [catch {::ttrek::web::wiki::mount $router [dict create options [dict create -store $store -authorize ::allow_editor]]}]
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    list $partial [catch {::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]}]
+} -cleanup cleanup_wiki -result {1 1}
+
+test routes-5 {raw HTML and unsafe Markdown links do not render executable HTML} -setup setup_wiki -body {
+    ::ttrek::web::wiki::save $store /welcome Welcome {<script>alert(1)</script>
+
+[bad](javascript:alert%281%29)} 1
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    set body [dict get [$router dispatch {method GET path /wiki/welcome}] body]
+    list [string match *<script>* $body] [string match *href=\"javascript:* $body]
+} -cleanup cleanup_wiki -result {0 0}
+
+test routes-6 {Lambda form bodies are decoded once} -setup setup_wiki -body {
+    mount_editor
+    set event [dict create version 2.0 rawPath /wiki/_edit/welcome \
+        requestContext {http {method POST}} isBase64Encoded true \
+        headers {content-type application/x-www-form-urlencoded} \
+        body [binary encode base64 {title=Welcome&markdown=%23+Lambda&revision=1&csrf=test-token}]]
+    set result [$router lambda $event {user editor}]
+    list [dict get $result statusCode] [dict get [::ttrek::web::wiki::load $store /welcome] markdown]
+} -cleanup cleanup_wiki -result {303 {# Lambda}}
+
+test templates-1 {Jinja escapes metadata once and does not interpret content as templates} -setup setup_wiki -body {
+    set title {A & <b>B</b> {{ 7 * 7 }}}
+    ::ttrek::web::wiki::save $store /welcome $title {**Rendered Markdown**} 1
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store -navigation [list [list {Home & <em>news</em>} /]]]]] service
+    set item [dict get [$router dispatch {method GET path /wiki/welcome}] body]
+    set index [dict get [$router dispatch {method GET path /wiki}] body]
+    list [string match {*<strong>Rendered Markdown</strong>*} $item] \
+        [string match {*Home &amp; &lt;em&gt;news&lt;/em&gt;*} $item] \
+        [string match {*A &amp; &lt;b&gt;B&lt;/b&gt; {{ 7 * 7 }}*} $index] \
+        [string match {*&amp;lt;*} $index]
+} -cleanup cleanup_wiki -result {1 1 1 0}
+
+test templates-title {only a leading Markdown H1 is replaced by the saved title} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    set revision 1
+    set results {}
+    foreach markdown [list "# Old\n\n# Section\n\nBody.\n" \
+            "Old\nheading\n===\n\n# Section\n\nBody.\n" "Paragraph.\n\n# Section\n\nBody.\n"] {
+        ::ttrek::web::wiki::save $store /welcome Renamed $markdown $revision
+        incr revision
+        set body [dict get [$router dispatch {method GET path /wiki/welcome}] body]
+        lappend results [regexp -all {<h1>} $body] \
+            [string match {*<h1>Renamed</h1>*<h1>Section</h1>*<p>Body.</p>*} $body]
+    }
+    lappend results [string match {*<p>Paragraph.</p>*} $body]
+} -cleanup cleanup_wiki -result {2 1 2 1 2 1 1}
+
+test templates-2 {empty arrays render the inherited layout and loop fallback} -setup setup_wiki -body {
+    file delete [file join $sourceDir Welcome.md] [file join $sourceDir Guides Start.md]
+    file delete [file join $sourceDir Guides]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    dict get [::ttrek::web::wiki::mount $router [dict create options [dict create -store $store]]] service
+    set body [dict get [$router dispatch {method GET path /wiki}] body]
+    list [string match {*<!doctype html>*} $body] \
+        [string match {*No published content yet.*} $body] [string match {*\{%*} $body]
+} -cleanup cleanup_wiki -result {1 1 0}
+
+test templates-3 {master config applies to all routes and stays local to its mount} -setup setup_wiki -body {
+    set master {<!doctype html><main data-host="custom">{% block body %}{% endblock %}</main>}
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /custom options [dict create -store $store \
+        -config [dict create master_template $master] -authorize allow_editor -csrf csrf_editor]]] service
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /default options [dict create -store $store]]] service
+    set results {}
+    foreach path {/custom /custom/welcome /custom/_edit/welcome /default/welcome} {
+        set response [$router dispatch [dict create method GET path $path] {user editor}]
+        lappend results [dict get $response statusCode] [string match {*data-host="custom"*} [dict get $response body]]
+    }
+    set results
+} -cleanup cleanup_wiki -result {200 1 200 1 200 1 200 0}
+
+test templates-4 {invalid host templates fail before adding routes} -setup setup_wiki -body {
+    set invalid [catch {::ttrek::web::wiki::mount $router [dict create options [dict create -store $store -config {master_template {{% invalid %}}}]]}]
+    list $invalid [dict get [$router match GET /wiki] statusCode]
+} -cleanup cleanup_wiki -result {1 404}
+
+test standalone-1 {package loads independently and creates only its own tables} -body {
+    set connection [::tpersist::db_connect -database :memory: -autobegin 0]
+    try {
+        ::ttrek::web::wiki::initdb $connection
+        ::ttrek::web::wiki::initdb $connection
+        set tables {}
+        foreach row [dict get [::tpersist::db_execute $connection [::tpersist::db_where [::tpersist::db_select sqlite_master -columns name] -expr {type = 'table'}]] rows] {
+            if {[string match web_* [dict get $row name]]} {lappend tables [dict get $row name]}
+        }
+        list [package provide ttrek-web-blog] [namespace exists ::ttrek::web::content] [lsort $tables]
+    } finally {::tpersist::db_disconnect $connection}
+} -result {{} 0 {web_wiki_items web_wiki_revisions}}
+
+
+proc mount_creation_wiki {{enabled true}} {
+    dict get [::ttrek::web::wiki::mount $::router [dict create prefix /custom options [dict create -store $::store \
+        -authorize ::allow_editor -csrf ::csrf_editor -config [dict create wiki_allow_create $enabled]]]] service
+}
+proc post_creation_wiki {{body {title=New+Page&markdown=%23+New+Page%0D%0A%0D%0ABrowser&csrf=test-token}}} {
+    $::router dispatch [dict create method POST path /custom/_new \
+        headers {content-type application/x-www-form-urlencoded} body $body] {user editor}
+}
+
+test creation-1 {new items require the feature flag and editor callbacks} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /readonly options [dict create -store $store -config {wiki_allow_create true}]]] service
+    mount_creation_wiki false
+    set statuses {}
+    foreach prefix {/readonly /custom} {
+        foreach method {GET POST} {
+            lappend statuses [dict get [$router dispatch [dict create method $method path $prefix/_new] {user editor}] statusCode]
+        }
+        lappend statuses [string match {*href="*/_new"*} [dict get [$router dispatch [dict create method GET path $prefix]] body]]
+    }
+    set statuses
+} -cleanup cleanup_wiki -result {404 404 0 404 403 0}
+
+test creation-disabled {wiki create reports the mount setting to its caller} -setup setup_wiki -body {
+    package require ttrek-web-wiki::handler
+    set mount [mount_creation_wiki false]
+    set service [list ::ttrek::web::wiki::member_wiki $mount {method POST} {user editor} 1]
+    catch {::ttrek::web::wiki::safe_interp_wiki /custom editor [dict create default $service] \
+        create default / {title School markdown Text csrf test-token}} message options
+    list [dict get $options -errorcode] $message [::ttrek::web::wiki::history $store /school]
+} -cleanup cleanup_wiki -result {{TTREK DATA 403} {Wiki page creation is disabled on this mount (wiki_allow_create is false).} {}}
+
+test creation-2 {authorized forms publish revision one, redirect and reject duplicates} -setup setup_wiki -body {
+    mount_creation_wiki
+    set denied [$router dispatch {method GET path /custom/_new}]
+    set form [$router dispatch {method GET path /custom/_new} {user editor}]
+    set result [post_creation_wiki]
+    set item [::ttrek::web::wiki::load $store /new-page]
+    list [dict get $denied statusCode] [dict get $form statusCode] \
+        [expr {[string first [dict get [::ttrek::web::components::resolve markdown-editor] module] [dict get $form body]] >= 0}] \
+        [string match {*name="revision"*} [dict get $form body]] \
+        [dict get $result statusCode] [dict get $result headers location] \
+        [dict get $item revision] [dict get $item source_path] \
+        [dict get $item markdown] [llength [::ttrek::web::wiki::history $store /new-page]] \
+        [dict get [post_creation_wiki] statusCode]
+} -cleanup cleanup_wiki -result [list 403 200 1 0 303 /custom/new-page 1 {} "# New Page\n\nBrowser" 1 409]
+
+test creation-slug {pages with identical titles can be edited at distinct permanent paths} -setup setup_wiki -body {
+    mount_creation_wiki
+    set urls {}
+    foreach slug {school contact} {
+        set response [post_creation_wiki "title=Same&slug=$slug&markdown=text&csrf=test-token"]
+        lappend urls [dict get $response headers location]
+    }
+    ::ttrek::web::wiki::save $store /school {Το σχολείο μας} Updated 1
+    list $urls [dict get [::ttrek::web::wiki::load $store /school] title] \
+        [dict get [::ttrek::web::wiki::load $store /contact] revision] \
+        [dict get [post_creation_wiki {title=x&slug=a/b&markdown=text&csrf=test-token}] statusCode]
+} -cleanup cleanup_wiki -result {{/custom/school /custom/contact} {Το σχολείο μας} 1 400}
+
+test creation-3 {authorization, CSRF, malformed forms and metadata validation reject writes} -setup setup_wiki -body {
+    mount_creation_wiki
+    set result [list [dict get [$router dispatch {method POST path /custom/_new}] statusCode]]
+    foreach body {
+        {title=Denied&markdown=x&csrf=wrong}
+        {title=&markdown=x&csrf=test-token}
+        {title=x&title=y&markdown=x&csrf=test-token}
+        {title=x&csrf=test-token}
+        {title=%00&markdown=x&csrf=test-token}
+    } {lappend result [dict get [post_creation_wiki $body] statusCode]}
+    lappend result [llength [::ttrek::web::wiki::history $store /new-page]]
+    set result
+} -cleanup cleanup_wiki -result {403 403 400 400 400 400 0}
+
+test creation-4 {browser pages survive sync and remain isolated by domain} -setup setup_wiki -body {
+    ::ttrek::web::wiki::add $store / {New Page} Browser
+    ::ttrek::web::wiki::sync $store $sourceDir
+    set other [::ttrek::web::wiki::create -connection $db -domain other.test]
+    catch {::ttrek::web::wiki::load $other /new-page} message options
+    list [dict get [::ttrek::web::wiki::load $store /new-page] markdown] \
+        [dict get $options -errorcode] [llength [::ttrek::web::wiki::history $store /new-page]]
+} -cleanup cleanup_wiki -result {Browser {WEB WIKI 404} 1}
+
+test creation-5 {source collisions with browser content fail without replacing revisions} -setup setup_wiki -body {
+    ::ttrek::web::wiki::add $store / {New Page} Browser
+    set channel [open [file join $sourceDir New-Page.md] w]
+    puts $channel {# New Page}; close $channel
+    catch {::ttrek::web::wiki::sync $store $sourceDir} message options
+    list [dict get $options -errorcode] [dict get [::ttrek::web::wiki::load $store /new-page] markdown]
+} -cleanup cleanup_wiki -result {{WEB WIKI 409} Browser}
+
+test creation-6 {nested creation preserves the parent when its source folder disappears} -setup setup_wiki -body {
+    mount_creation_wiki
+    set result [$router dispatch {method POST path /custom/_new/guides
+        headers {content-type application/x-www-form-urlencoded}
+        body {title=New&markdown=Nested&csrf=test-token}} {user editor}]
+    file delete -force [file join $sourceDir Guides]
+    ::ttrek::web::wiki::sync $store $sourceDir
+    list [dict get $result headers location] \
+        [dict get [::ttrek::web::wiki::load $store /guides] active] \
+        [dict get [::ttrek::web::wiki::load $store /guides/new] markdown] \
+        [dict get [$router dispatch {method GET path /custom/guides}] statusCode]
+} -cleanup cleanup_wiki -result {/custom/guides/new 1 Nested 200}
+
+test creation-7 {invalid parents, traversal and oversized content cannot create rows} -setup setup_wiki -body {
+    mount_creation_wiki
+    set statuses {}
+    foreach path {/custom/_new/welcome /custom/_new/missing /custom/_new/../guides /custom/_new/guides%2Fbad} {
+        lappend statuses [dict get [$router dispatch [dict create method GET path $path] {user editor}] statusCode]
+    }
+    catch {::ttrek::web::wiki::add $store / Large [string repeat x 1048577]} message options
+    lappend statuses [dict get $options -errorcode]
+    set statuses
+} -cleanup cleanup_wiki -result {400 404 400 400 {WEB WIKI 413}}
+
+
+proc host_properties {request context} {
+    dict create show_edit_controls [list BOOL [dict exists $context member]] \
+        host_label [list S [dict get $request path]]
+}
+test host-context-1 {host properties can hide controls but cannot override authorization; mounts stay isolated} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /dynamic options [dict create -store $store \
+        -authorize allow_editor -csrf csrf_editor -context host_properties \
+        -config {wiki_allow_create true master_template {<header>{{ host_label }}</header>{% block body %}{% endblock %}}}]]] service
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /plain options [dict create -store $store \
+        -authorize allow_editor -csrf csrf_editor -config {wiki_allow_create true}]]] service
+    set result {}
+    foreach context {{} {member yes} {member yes user editor} {user editor}} {
+        set body [dict get [$router dispatch {method GET path /dynamic/welcome} $context] body]
+        lappend result [expr {[string first {/dynamic/_edit} $body] >= 0}] \
+            [expr {[string first {/dynamic/_new} $body] >= 0}] \
+            [expr {[string first {<header>/dynamic/welcome</header>} $body] >= 0}]
+    }
+    set body [dict get [$router dispatch {method GET path /plain/welcome}] body]
+    lappend result [expr {[string first {/plain/_edit} $body] >= 0}] \
+        [expr {[string first {/plain/_new} $body] >= 0}] \
+        [dict get [$router dispatch {method GET path /dynamic/_edit/welcome}] statusCode]
+    set result
+} -cleanup cleanup_wiki -result {0 0 1 0 0 1 1 1 1 0 0 1 0 0 403}
+
+# Submit a URL-encoded form to this test's editor mount.
+proc wiki_attachment_post {path body} {
+    $::router dispatch [dict create method POST path /desk$path \
+        headers {content-type application/x-www-form-urlencoded} body $body] {user editor}
+}
+
+test attachment-form-1 {an empty selection or legacy form succeeds and a malformed selection changes no revision} -setup setup_wiki -body {
+    dict get [::ttrek::web::wiki::mount $router [dict create prefix /desk options [dict create -store $store -authorize allow_editor -csrf csrf_editor -config {wiki_allow_create true}]]] service
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    set edit {title=Guide&markdown=Updated&revision=1&csrf=test-token}
+    list [dict get [wiki_attachment_post /_new "$new&attachment="] statusCode] \
+        [dict get [wiki_attachment_post /_edit/guide "$edit&attachment=wrong"] statusCode] \
+        [dict get [wiki_attachment_post /_edit/guide "$edit&attachment=&attachment="] statusCode] \
+        [dict get [::ttrek::web::wiki::load $store /guide] revision] \
+        [dict get [wiki_attachment_post /_edit/guide $edit] statusCode]
+} -cleanup cleanup_wiki -result {303 400 400 1 303}
+
+# Content-only installations can run this suite without the optional file service.
+testConstraint attachmentLibrary [expr {[llength [package versions ttrek-web-files]] > 0}]
+
+# Keep PDF bytes in memory while exercising the real file metadata and routes.
+proc wiki_test_objects {operation bucket key args} {
+    switch -- $operation {
+        put {dict set ::attachment_objects $key [lindex $args 0]}
+        get {return [dict get $::attachment_objects $key]}
+        delete {dict unset ::attachment_objects $key}
+    }
+}
+
+# Mount the file library and content editor on one SQLite connection with a fixture editor.
+proc setup_wiki_attachments {} {
+    setup_wiki
+    package require ttrek-web-files
+    ::ttrek::web::files::initdb $::db
+    set ::attachment_objects {}
+    set ::files [::ttrek::web::files::create -storage-id wiki-files -connection $::db -scope notes -bucket test -storage wiki_test_objects]
+    set fileMount [dict get [::ttrek::web::files::mount $::router [dict create prefix /desk/files options [dict create -store $::files \
+        -user {-store {} -session-cookie {}} -read-authorize [list ::ttrek::web::wiki::published_file $::store $::files]]]] service]
+    dict get [::ttrek::web::wiki::mount $::router [dict create prefix /desk options [dict create -store $::store -authorize allow_editor -csrf csrf_editor \
+        -files $fileMount -config {wiki_allow_create true}]]] service
+    rename ::ttrek::web::files::current_owner ::ttrek::web::files::saved_current_owner
+    interp alias {} ::ttrek::web::files::current_owner {} apply {{mount request context} {
+        expr {$context eq {} ? "" : "editor"}
+    }}
+}
+
+# Restore real account lookup and close this test's router and database.
+proc cleanup_wiki_attachments {} {
+    rename ::ttrek::web::files::current_owner {}
+    rename ::ttrek::web::files::saved_current_owner ::ttrek::web::files::current_owner
+    cleanup_wiki
+}
+
+test attachment-route-1 {owned files publish through this library and foreign files roll back the content transaction} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set mine [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf {%PDF-1.7}] id]
+    set foreign [dict get [::ttrek::web::files::accept $files other private.pdf application/pdf {%PDF-1.7}] id]
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    set edit {title=Guide&markdown=Updated&revision=1&csrf=test-token}
+    set rejected [wiki_attachment_post /_new "$new&attachment=$foreign"]
+    set missing [catch {::ttrek::web::wiki::load $store /guide} message options]
+    set created [wiki_attachment_post /_new "$new&attachment=$mine"]
+    set rejectedEdit [wiki_attachment_post /_edit/guide "$edit&attachment=$foreign"]
+    set page [::ttrek::web::wiki::load $store /guide]
+    set rendered [dict get [$router dispatch {method GET path /desk/guide}] body]
+    list [dict get $rejected statusCode] $missing [dict get $options -errorcode] \
+        [dict get $created headers location] [dict get $rejectedEdit statusCode] \
+        [dict get $page revision] [dict get $page markdown] \
+        [::ttrek::web::files::targets $files $mine] [::ttrek::web::files::targets $files $foreign] \
+        [string match "*href=\"/desk/files/read/$mine\"*guide.pdf*" $rendered]
+} -cleanup cleanup_wiki_attachments -result {404 1 {WEB WIKI 404} /desk/guide 404 1 Original /guide {} 1}
+
+test attachment-image-editor {a saved image can be reused by a second editor and only explicit Markdown embeds it} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set png [binary decode base64 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOaC+ZkAAAAASUVORK5CYII=]
+    set photo [dict get [::ttrek::web::files::accept $files contributor {Cover & photo.png} image/png $png] id]
+    set pdf [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf {%PDF-1.7}] id]
+    wiki_attachment_post /_new "title=Guide&markdown=Original&csrf=test-token&attachment=$pdf"
+    ::ttrek::web::files::attach $files contributor $photo /guide
+    set url /desk/files/read/$photo
+    set reader [dict get [$router dispatch {method GET path /desk/guide}] body]
+    set create [dict get [$router dispatch {method GET path /desk/_new} {user editor}] body]
+    set body [dict get [$router dispatch {method GET path /desk/_edit/guide} {user editor}] body]
+    set savedImage 0
+    foreach row [regexp -all -inline {<[^<>]+data-attached-file[^<>]*>} $body] {
+        if {[string first "data-url=\"$url\"" $row] >= 0 &&
+            [string first {data-mime="image/png"} $row] >= 0} {set savedImage 1}
+    }
+    set edit "title=Guide&markdown=Figure%3A%20%21%5BDiagram%5D($url)&revision=1&csrf=test-token"
+    set saved [wiki_attachment_post /_edit/guide $edit]
+    set revised [dict get [$router dispatch {method GET path /desk/guide}] body]
+    list [string match {*data-files-image-picker*} $create] [string match {*data-files-image-picker*} $body] $savedImage \
+        [string match "*<summary*Attachments*<a href=\"$url\"*</details>*<p>Original</p>*" $reader] \
+        [string match "*<img src=\"$url\"*" $reader] [dict get $saved statusCode] \
+        [regexp -all "<img src=\"$url\"" $revised] [regexp -all "href=\"$url\"" $revised]
+} -cleanup cleanup_wiki_attachments -result {1 1 1 1 0 303 1 1}
+
+test attachment-detach {only a valid save on the attached page removes its public link and keeps the owner's bytes} \
+        -constraints attachmentLibrary -setup setup_wiki_attachments -body {
+    set bytes "%PDF-1.7\nOriginal"
+    set id [dict get [::ttrek::web::files::accept $files editor guide.pdf application/pdf $bytes] id]
+    set new {title=Guide&markdown=Original&csrf=test-token}
+    wiki_attachment_post /_new "$new&attachment=$id"
+    set edit "title=Guide&markdown=Original&revision=1&csrf=test-token&remove_attachment=$id"
+    set read [dict create method GET path /desk/files/read/$id]
+    set editor [dict create method GET path /desk/_edit/guide]
+    set before [dict get [$router dispatch $editor {user editor}] body]
+    set denied [$router dispatch [dict replace $editor method POST \
+        headers {content-type application/x-www-form-urlencoded} body $edit]]
+    set wrongPage [wiki_attachment_post /_edit/welcome $edit]
+    set invalidCsrf [wiki_attachment_post /_edit/guide [string map {test-token wrong-token} $edit]]
+    set stale [wiki_attachment_post /_edit/guide [string map {revision=1 revision=2} $edit]]
+    set malformed [wiki_attachment_post /_edit/guide [string map [list $id invalid] $edit]]
+    set publicBefore [$router dispatch $read]
+    set saved [wiki_attachment_post /_edit/guide $edit]
+    set after [dict get [$router dispatch $editor {user editor}] body]
+    set owner [$router dispatch $read {user editor}]
+    list [string match "*name=\"remove_attachment\"*value=\"$id\"*" $before] \
+        [dict get $denied statusCode] [dict get $wrongPage statusCode] [dict get $invalidCsrf statusCode] [dict get $stale statusCode] \
+        [dict get $malformed statusCode] [dict get $publicBefore statusCode] [dict get $saved statusCode] \
+        [string match {*name="remove_attachment"*} $after] [dict get [$router dispatch $read] statusCode] \
+        [dict get $owner statusCode] [expr {[binary decode base64 [dict get $owner body]] eq $bytes}]
+} -cleanup cleanup_wiki_attachments -result {1 403 303 403 409 400 200 303 0 404 200 1}
+
+test private-content {private pages, widgets and service commands require the same reader} -setup setup_wiki -body {
+    set reader [list apply {{request context} {dict getdef $context user {}}}]
+    set opts [dict create -store $store -reader $reader -config {public false}]
+    set mount [dict get [::ttrek::web::wiki::mount $router [dict create prefix /members options $opts]] service]
+    set req {method GET path /members/guides/start}
+    set ctx {user {id reader}}
+    set checks [list [dict get [$router dispatch $req {}] statusCode] [dict get [$router dispatch $req $ctx] statusCode]]
+    catch {::ttrek::web::wiki::member_wiki $mount $req {} false get /guides/start} message options
+    lappend checks [dict get $options -errorcode] \
+        [dict get [::ttrek::web::wiki::member_wiki $mount $req $ctx false get /guides/start] path]
+    set item [::ttrek::web::wiki::view_item $mount {path guides/start} {} {}]
+    set folder [::ttrek::web::wiki::view_folder $mount {path /} {} {}]
+    lappend checks [dict get $item title] [dict get $folder entries]
+} -cleanup cleanup_wiki -result {401 200 {TTREK DATA 403} /guides/start {S {}} {L {}}}
+
+test image-root {the Files prefix applies once to relative imports and existing editor URLs} -setup setup_wiki -body {
+    set config [dict create -config {wiki_allow_images true} -render-markdown {} \
+        -files {-prefix /guide/files -source-prefix images/}]
+    set md {![A](images/maps/a.png) ![B](/guide/files/read/file_123) ![C](../x.png)}
+    set html [::ttrek::web::wiki::render_markdown $config $md]
+    dict set config -config wiki_allow_images false
+    list [regexp -all {<img } $html] [string match {*src="/guide/files/images/maps/a.png"*src="/guide/files/read/file_123"*} $html] \
+        [regexp {<img } [::ttrek::web::wiki::render_markdown $config $md]]
+} -cleanup cleanup_wiki -result {2 1 0}
+
+cleanupTests

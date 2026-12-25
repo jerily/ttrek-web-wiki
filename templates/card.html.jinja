@@ -1,0 +1,5 @@
+{% include "widgets.jinja" %}<a class="card" href="{{ entry.url }}">
+  <span class="eyebrow">{{ widget("wiki_ui:" ~ entry.kind) }}{% if entry.date %} · {{ entry.date }}{% endif %}</span>
+  <h2>{{ entry.title }}</h2>
+  <span>{{ widget("wiki_ui:read_more") }}</span>
+</a>
